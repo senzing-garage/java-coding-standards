@@ -3253,6 +3253,7 @@ def _emit_method_declaration(
                 # P2 paren-aligned (or P3 next-line-indented)
                 # form engages instead of the default
                 # single-line.
+                header = emitter.snapshot()
                 _emit_node(emitter, source, type_node)
                 emitter.write(" ")
                 _emit_node(emitter, source, name_node)
@@ -3261,6 +3262,11 @@ def _emit_method_declaration(
                     force_wrap=True,
                     p3_indent_col=start_col + 8,
                 )
+                if emitter.last_lines_max_width(header[0]) > fit_threshold:
+                    _emit_method_name_on_continuation(
+                        emitter, source, header, type_node, name_node,
+                        parameters_node, start_col,
+                    )
         finally:
             emitter.set_tail_reserve(prev_reserve)
 
@@ -3310,6 +3316,95 @@ def _emit_method_declaration(
     emitter.write_indent()
     emitter.write("}")
     # Caller appends the trailing newline.
+
+
+def _emit_method_name_on_continuation(
+    emitter: Emitter,
+    source: bytes,
+    header: tuple,
+    type_node: Node,
+    name_node: Node,
+    parameters_node: Node,
+    start_col: int,
+) -> None:
+    """0.8.0: retry an overflowing method header with the name on a
+    continuation line, single-indented from the declaration, and the
+    return type ending the first line:
+
+        public static SortedMap<SourceRelationKey, SortedSet<String>>
+            getRelatedSources(EntityDelta delta, boolean newState)
+
+    Tried once the parameters cannot bring the header within the
+    limit, because a long return type and a long name share the
+    first line and wrapping the parameters frees neither. The
+    parameters then wrap from the name's line by the usual
+    priorities, double-indented from the declaration at priority 3.
+    When the return type itself does not fit on the first line, its
+    type arguments wrap under its `<` (`_emit_type_wrapped`). Kept
+    only when it is narrower than the shape it replaces, which the
+    caller has just emitted from `header`.
+    """
+    inline_width = emitter.last_lines_max_width(header[0])
+    emitter.restore(header)
+    _emit_type_wrapped(emitter, source, type_node)
+    emitter.newline()
+    emitter.write(" " * (start_col + 4))
+    _emit_node(emitter, source, name_node)
+    _emit_formal_parameters(
+        emitter, source, parameters_node,
+        force_wrap=True,
+        p3_indent_col=start_col + 8,
+    )
+    if emitter.last_lines_max_width(header[0]) < inline_width:
+        return
+    emitter.restore(header)
+    _emit_node(emitter, source, type_node)
+    emitter.write(" ")
+    _emit_node(emitter, source, name_node)
+    _emit_formal_parameters(
+        emitter, source, parameters_node,
+        force_wrap=True,
+        p3_indent_col=start_col + 8,
+    )
+
+
+def _emit_type_wrapped(
+    emitter: Emitter, source: bytes, type_node: Node
+) -> None:
+    """Emit a type, wrapping its outermost type arguments one per
+    line under the column after `<` when it does not fit:
+
+        public Map<SzRecordKeyWithAVeryLongName,
+                   Map<SzRecordKey, SortedSet<SzMatchCounts>>>
+    """
+    saved = emitter.snapshot()
+    _emit_node(emitter, source, type_node)
+    arguments = None
+    if type_node.type == "generic_type":
+        arguments = next(
+            (c for c in type_node.children if c.type == "type_arguments"),
+            None,
+        )
+    if emitter.column <= emitter.line_limit or arguments is None:
+        return
+    types = [c for c in arguments.children if c.is_named]
+    if len(types) < 2:
+        return
+    emitter.restore(saved)
+    for child in type_node.children:
+        if child is arguments:
+            break
+        if child.is_named:
+            _emit_node(emitter, source, child)
+    emitter.write("<")
+    align = emitter.column
+    for index, t in enumerate(types):
+        if index > 0:
+            emitter.write(",")
+            emitter.newline()
+            emitter.write(" " * align)
+        _emit_node(emitter, source, t)
+    emitter.write(">")
 
 
 def _emit_block(

@@ -546,6 +546,38 @@ Types are left-aligned vertically; names are aligned on the first
     }
 ```
 
+**Priority 4: Method name on its own line** — when no parameter
+placement brings the declaration within 80 characters, because the
+return type and the method name together fill the first line, the
+return type ends the first line and the method name starts a
+continuation line single-indented from the declaration. The
+parameters then follow priorities 1 to 3 from the name's line, with
+priority 3 still double-indented from the declaration:
+
+```java
+    public SortedMap<SourceRelationKey, SortedSet<String>>
+        getOldRelatedSources()
+
+    public static SzCrossSourceRelationCounts
+        getCrossSourceAmbiguousMatchSummary(Connection  conn,
+                                            String      fromDataSource,
+                                            String      toDataSource)
+        throws SQLException
+```
+
+A `void` method with a very long name ends up with `public void`
+alone on the first line. That is the cost of fitting the name at all;
+a shorter name is the better fix, especially for test methods.
+
+When the return type alone still does not fit on the first line, its
+type arguments wrap one per line under the column after its `<`:
+
+```java
+    public Map<SzRecordKeyWithAVeryLongNameIndeed,
+               Map<SzRecordKey, SortedSet<SzMatchCounts>>>
+        getMatchCounts()
+```
+
 ### Throws Clause
 
 The `throws` clause always goes on its **own line** after the closing

@@ -348,6 +348,32 @@ statements change, both now within 80, and the 2 misleading "field
 access" advisories are gone. The "Method Chains" section states the
 rule; fixture `method_chain_wrap/34` covers it.
 
+**A method's name moves below a long return type.** When a long
+return type and a long method name filled the first line, wrapping
+the parameters freed nothing, so the header stayed past 80 with an
+advisory. The name now starts a continuation line single-indented
+from the declaration, and the parameters wrap from there by the
+usual priorities (the new parameter priority 4):
+
+```java
+    // 0.7.1
+    public static SortedMap<SourceRelationKey, SortedSet<String>> getRelatedSources(
+            SzResolvedEntity entity)
+
+    // 0.8.0
+    public static SortedMap<SourceRelationKey, SortedSet<String>>
+        getRelatedSources(SzResolvedEntity entity)
+```
+
+When the return type alone does not fit, its type arguments wrap one
+per line under its `<`. Across the five adopting repositories this
+clears all 12 method headers that overflowed, all in
+`data-mart-replicator`, and changes nothing else. Two are test
+methods whose names alone nearly fill the line, which now put
+`public void` alone on the first line; a shorter name is the better
+fix. The "Parameter Placement" section states the rule; fixture
+`method_decl_wrap/10` covers it.
+
 ### Fixed
 
 **A lone operator-expression argument moved to its own row when the
