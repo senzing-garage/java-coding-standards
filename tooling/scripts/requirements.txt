@@ -23,7 +23,7 @@
 # it was checked rather than claiming to be current forever.
 # Dependabot will say when that changes. Pins like this also
 # constrain Dependabot — set the range carefully when bumping.
-tree-sitter==0.26.0
+tree-sitter==0.26.1
 
 # tree-sitter-java grammar. 0.23.5 was released 2024-12-21 and was
 # still the latest on PyPI when checked on 2026-10-16. The
