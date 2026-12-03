@@ -1919,7 +1919,7 @@ def _emit_field_declaration(
     # single over-long token or literal. The four corpus declarations
     # that reported at exactly 81 columns are gone; the 12 that remain
     # report at 84 to 85. (Was 19 at 84 to 94 before
-    # `_fire_wrap_overflow_advisory` began honouring checkstyle's
+    # `_fire_wrap_overflow_advisory` began honoring checkstyle's
     # LineLength exemptions — seven of those were `static final`
     # declarations with a generic type, which the build ignores.)
     #
@@ -4260,7 +4260,7 @@ def _splits_inline_tag(lines: list[str]) -> bool:
                 index += 1
                 continue
             # Inside a tag: track TRUE brace depth, so a nested
-            # body closes where it really closes. Cancelling on the
+            # body closes where it really closes. Canceling on the
             # first `}` instead reports `{@code new int[]{1, 2}`
             # as closed on its own line when its real closer is on
             # the next one, and would disagree with
@@ -14021,7 +14021,7 @@ def _comment_words(tree: Tree) -> collections.Counter[str]:
 def _check_comments_preserved(before: Tree, after: bytes) -> None:
     """Raise `CommentLossError` when `after` drops comment words.
 
-    The last line of defence against an emitter that skips a
+    The last line of defense against an emitter that skips a
     comment child it does not expect — a comment inside a control
     statement header or between method-chain segments has been
     silently deleted this way. Whatever the cause, the formatter

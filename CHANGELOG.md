@@ -374,6 +374,14 @@ methods whose names alone nearly fill the line, which now put
 fix. The "Parameter Placement" section states the rule; fixture
 `method_decl_wrap/10` covers it.
 
+**US spelling, the rest of it.** 0.7.1 corrected the seven British
+spellings 0.7.0 introduced; twelve older ones remained, in earlier
+CHANGELOG entries and in formatter and test comments (`generalising`,
+`normalising`, `honour`, `labelled`, `cancelling`, `defence`,
+`materialise`, `parametrisations` and their forms). No formatter
+change. As 0.7.1 noted, cspell does not catch most of these, so they
+were found by searching for British word endings directly.
+
 ### Fixed
 
 **Constructor parameters never wrapped.** The parameter placement
@@ -1018,10 +1026,10 @@ case accepted.
 
 ### Exemptions from that rule that were not firing
 
-Generalising the rule to every single-argument shape means anything
+Generalizing the rule to every single-argument shape means anything
 that inherently owns its rows but is missing from the exemption list
 now escalates instead. The first two below are pre-existing bugs the
-change surfaced; the third is a gap the generalisation itself opened.
+change surfaced; the third is a gap the generalization itself opened.
 
 A **text block** never qualified as owning its rows, because the
 check tested for a `text_block` node type and tree-sitter-java has
@@ -1079,7 +1087,7 @@ leaves no half-fixed bug class.
 
 A **switch expression** was never in the exemption list at all. That
 did not bite before this release — HEAD and 0.6.0 both leave a sole
-`map.put(switch (k) { … })` argument alone — but the generalisation
+`map.put(switch (k) { … })` argument alone — but the generalization
 above would have made it escalate and take its whole body a level
 deeper. It is brace-delimited and self-closing,
 exactly like an anonymous class, and is now exempt. The exemption
@@ -1088,7 +1096,7 @@ stops a switch expression forcing a multi-argument list to break,
 which is the same treatment block lambdas and anonymous classes
 already get in that position. Measured across all 504 files it
 changes nothing, because no corpus file passes one to a call at
-all; it is here because the generalisation would otherwise have
+all; it is here because the generalization would otherwise have
 shipped a regression waiting for the first consumer to write one.
 
 An **array creation with an initializer**
@@ -1562,7 +1570,7 @@ anyway: **19 extra advisories with no line-length benefit**, measured
 against the 305-advisory baseline in place at the time. (Re-running
 that comparison against the shipped code now gives a much larger and
 less meaningful gap, because the LineLength-exemption and field-access
-advisory changes below moved what an advisory counts.) Normalising the
+advisory changes below moved what an advisory counts.) Normalizing the
 text further reintroduces the comma-spacing trap documented in
 `building/source-preservation-history`.
 On its own the accepted form left both aggregate counts exactly
@@ -1720,7 +1728,7 @@ the mid-release count, not the 0.6.0 baseline, which was 26; see
 "Verification" for the release's final figures. Nothing in the
 corpus fails to converge.
 
-### Advisories now honour checkstyle's LineLength exemptions
+### Advisories now honor checkstyle's LineLength exemptions
 
 The advisory channel exists so adopters see the shapes the formatter
 could not fit. Warning about a line the build will not reject is
@@ -2044,7 +2052,7 @@ pinned by a fixture and unit tests rather than by corpus figures.
 The check does not apply to `@param` / `@return` / `@throws`
 descriptions. That path selects itself on the tag keyword, cannot
 flip to the prose-splitting path, and re-flattens its lines rather
-than splitting them at a tag, so no boundary can materialise there;
+than splitting them at a tag, so no boundary can materialize there;
 applying the check anyway refused four good layouts for a boundary
 that does not exist. Those four converge either way, so this is a
 quality gain rather than a convergence fix.
@@ -2189,7 +2197,7 @@ could not have found either: it compares the formatter against
 itself on corpus files, so it only sees shapes the corpus has.
 
 A new sweep covers 29 constructs the corpus does not exercise --
-static and instance initializers, labelled break, `do`/`while`,
+static and instance initializers, labeled break, `do`/`while`,
 intersection casts, sealed/`permits`, `instanceof` patterns,
 compact record constructors, `switch` arrow with `yield`,
 explicit type arguments, `assert`, method references, C-style
@@ -2865,7 +2873,7 @@ same commit. `requirements.txt` now says so in a comment.
 - 1000/1000 pytest on the pinned tree-sitter 0.26.0. That figure needs a
   consumer checkout: `test_fuzz_corpus.py` skip-marks when no corpus is
   found, so a standalone clone collects 790 and the 210 missing
-  parametrisations are exactly the AST-equivalence and idempotency
+  parametrizations are exactly the AST-equivalence and idempotency
   checks — the properties this release most needs verified. The new
   `corpus-gate` CI job exists to supply that corpus. New fixtures
   cover the nested-call wrap's two reachable shapes, a nested

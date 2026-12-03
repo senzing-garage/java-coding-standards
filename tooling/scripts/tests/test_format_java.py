@@ -4812,7 +4812,7 @@ class TestSplitsInlineTag:
             # reported a split here and refused good candidates.
             (["the set {a,", "b} of things"], False),
             # A nested body closes where it REALLY closes —
-            # cancelling on the first `}` called these unsplit.
+            # canceling on the first `}` called these unsplit.
             (["{@code new int[]{1, 2}", "}"], True),
             (["{@code {a, b}", "tail}"], True),
             (["{@code Map<K, {V}>", "extra}"], True),
