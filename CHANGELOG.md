@@ -376,6 +376,27 @@ fix. The "Parameter Placement" section states the rule; fixture
 
 ### Fixed
 
+**Constructor parameters never wrapped.** The parameter placement
+priorities apply to methods and constructors alike, but only methods
+checked their header against the limit. A constructor's parameters
+stayed on one row however long, with no advisory, and a
+developer-wrapped list was kept as written even when it ran past 80:
+
+```java
+        // 0.7.1
+        public TestMessageConsumer(int dequeueCount, long dequeueSleep, long visibilityTimeout, List<Message> messages)
+
+        // 0.8.0
+        public TestMessageConsumer(int             dequeueCount,
+                                   long            dequeueSleep,
+                                   long            visibilityTimeout,
+                                   List<Message>   messages)
+```
+
+Across the five adopting repositories this clears all 10 constructor
+headers past 80, all in `data-mart-replicator` tests. Fixture
+`method_decl_wrap/11` covers it.
+
 **A lone operator-expression argument moved to its own row when the
 `)` did not fit.** Laying the argument out after the `(`, the
 expression did not know a `)` followed it, so it kept its last

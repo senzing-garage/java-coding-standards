@@ -9131,6 +9131,7 @@ def _emit_constructor_declaration(
             "unexpected."
         )
 
+    start_col = emitter.column
     if modifiers_node is not None:
         _emit_node(emitter, source, modifiers_node)
     if type_parameters_node is not None:
@@ -9139,7 +9140,18 @@ def _emit_constructor_declaration(
         _emit_node(emitter, source, type_parameters_node)
         emitter.write(" ")
     _emit_node(emitter, source, name_node)
+    saved = emitter.snapshot()
     _emit_node(emitter, source, parameters_node)
+    # 0.8.0: the parameter priorities, as for a method. Constructors
+    # skipped this check, so a header that did not fit stayed on one
+    # row past 80 with no advisory.
+    if emitter.last_lines_max_width(saved[0]) > emitter.line_limit:
+        emitter.restore(saved)
+        _emit_formal_parameters(
+            emitter, source, parameters_node,
+            force_wrap=True,
+            p3_indent_col=start_col + 8,
+        )
     emitter.newline()
     if throws_node is not None:
         emitter.push_indent()
