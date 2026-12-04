@@ -10,10 +10,19 @@ and this project adheres to
 
 ## [Unreleased]
 
-Release in progress (0.8.0). Defects and spec gaps found while
-adopting 0.7.1 in `data-mart-replicator`. This is a minor release
-because it changes normative rules in the standards, not just the
-formatter's conformance to them.
+## [0.8.0] - 2026-12-04
+
+Defects and spec gaps found while adopting 0.7.1 in
+`data-mart-replicator`. This is a minor release because it changes
+normative rules in the standards, not just the formatter's
+conformance to them: balanced argument splits, when to break at `=`,
+how a method chain falls back, a new parameter priority, and the rule
+that no break lands level with the row it continues.
+
+Expect a large diff when adopting. Formatting the five adopting
+repositories with 0.8.0 instead of 0.7.1 changes 296 of their 536
+files; see "Verification". Format the whole source tree once, in its
+own commit, before making other changes.
 
 ### Changed
 
@@ -713,6 +722,29 @@ standards now state the rule and the reason. Across the five
 adopting repositories the +4 version added 38 rows and 3 new rows
 over 80, all string literals sized for the 0.7.1 column. Making
 lone arguments flush as well changes about 100 files there.
+
+### Verification
+
+- **The five adopting repositories**, 536 files, formatted with 0.7.1
+  and then with 0.8.0: 296 files change, the output is 710 rows
+  shorter, rows past 80 outside `CSOFF` regions and demo snippets fall
+  from **212 to 162**, and advisories fall from 170 to 139. No parse
+  errors, no refusals.
+- **Every file settles in one pass.** 0.7.1 had one file needing a
+  second; 0.8.0 has none. Each rule change here was also checked for
+  idempotency across the corpus when it was made.
+- **No comment can be lost silently.** `format_source` raises
+  `CommentLossError` when the output's comment words differ from the
+  input's, so `format_file.py` leaves the file untouched and exits 1.
+- **1336 tests pass**, with 25 new fixtures. Fixtures for the rules
+  with guards (the chain-shape order, the single-call scope, the lone
+  operator argument) were mutation-tested: each guard, when removed,
+  turns its fixture red.
+- **`data-mart-replicator`'s adoption tree passes checkstyle** (`mvn
+  -Pcheckstyle validate`, BUILD SUCCESS), down from 173 errors on
+  0.7.1, once its flagged statements take the 0.8.0 layout and its
+  long string literals are split by hand. Most of those errors were
+  literals, which the formatter never splits.
 
 ## [0.7.1] - 2026-10-21
 
