@@ -1701,8 +1701,8 @@ around a single argument.
 
 Same-line opening `{` after `->` (matching the existing
 same-line-brace rule for control flow). Closing `}` on its own
-line at the column where the surrounding statement starts (the
-lambda's anchor):
+line at the lambda's anchor, with the body indented +4 from it.
+The anchor is the column where the surrounding statement starts:
 
 ```java
 list.forEach(x -> {
@@ -1711,10 +1711,39 @@ list.forEach(x -> {
 });
 ```
 
+That holds even when the lambda sits deep in a paren-aligned
+argument list; the body does not follow the lambda to the right:
+
+```java
+            List<Integer> rowCounts = this.batchUpdate(ps,
+                                                       records,
+                                                       (ps2, record) -> {
+                // ...
+                return 1;
+            });
+```
+
+When the `->` sits on a chain segment's own line, the anchor is
+that line's `.` instead, so the `})` closes in the column the chain
+continues in, whether or not that column is a multiple of 4:
+
+```java
+        entityDelta.getOldRelatedEntities()
+                   .values()
+                   .stream()
+                   .filter(related -> {
+                       String matchKey = related.getMatchKey();
+                       return matchKey != null && !matchKey.isEmpty();
+                   })
+                   .map(related -> related.getMatchKey())
+                   .forEach(System.out::println);
+```
+
 ### Long block bodies
 
 Body inside braces follows standard block rules. Statements
-indented +4 from the lambda's anchor.
+indented +4 from the lambda's anchor, and blocks nested in the
+body indent from there.
 
 A statement in the body formats exactly as it would in a plain
 block at the same indent. The `);` (or other text) that follows

@@ -384,6 +384,38 @@ were found by searching for British word endings directly.
 
 ### Fixed
 
+**A block lambda on a chain segment closes under the chain's dots.**
+The body and `}` of a block lambda whose `->` sits on a chain
+segment's own line were anchored to that line's indent rounded up to
+a multiple of 4. When the dots sat off that grid, the body and `})`
+landed one to three columns right of them, and a following segment
+stepped back left. They now anchor at the segment's `.` exactly, and
+blocks nested in the body follow:
+
+```java
+        // 0.7.1
+        entityDelta.getOldRelatedEntities()
+                   .keySet()
+                   .forEach(relatedId -> {
+                        followUpOnEntity(followUpScheduler, followUpSet,
+                                         entityId, relatedId);
+                    });
+
+        // 0.8.0
+        entityDelta.getOldRelatedEntities()
+                   .keySet()
+                   .forEach(relatedId -> {
+                       followUpOnEntity(followUpScheduler, followUpSet,
+                                        entityId, relatedId);
+                   });
+```
+
+The spec said the `}` goes where the surrounding statement starts,
+which was never true for a chain segment; the "Block body brace
+placement" section now states both anchors. Across the five adopting
+repositories 5 statements in 3 files change, none taller. Fixture
+`method_chain_wrap/23` is updated.
+
 **Constructor parameters never wrapped.** The parameter placement
 priorities apply to methods and constructors alike, but only methods
 checked their header against the limit. A constructor's parameters

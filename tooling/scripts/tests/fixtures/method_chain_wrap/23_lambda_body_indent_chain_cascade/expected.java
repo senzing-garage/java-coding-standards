@@ -5,8 +5,8 @@ public class Demo
         entity.getRelatedEntities()
               .values()
               .forEach(related -> {
-                    SzMatchType matchType = related.getMatchType();
-                    String matchKey = related.getMatchKey();
-                });
+                  SzMatchType matchType = related.getMatchType();
+                  String matchKey = related.getMatchKey();
+              });
     }
 }

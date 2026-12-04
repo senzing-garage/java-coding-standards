@@ -283,6 +283,7 @@ class Emitter:
         "_sides",
         "_current_side",
         "_indent",
+        "_indent_offset",
         "_tail_reserve",
         "_paren_align_col",
         "_paren_expr_col",
@@ -314,6 +315,14 @@ class Emitter:
         self._sides: list[str] = []
         self._current_side: str = ""
         self._indent: int = 0
+        # 0.8.0: columns added to every indent, 0-3. Nonzero only
+        # while emitting a block lambda body whose `->` row starts
+        # off the 4-column grid (a dot-aligned chain segment), so
+        # the body and its nested blocks indent from that row's
+        # `.` (see `_emit_lambda_block_body`). Set and restored by
+        # that emitter alone, never across a snapshot boundary, so
+        # it is not part of `snapshot()`.
+        self._indent_offset: int = 0
         # Collected formatter warnings — non-blocking advisories
         # about layout corner cases the formatter can't fully
         # canonicalize (e.g. a source-preserved arg list whose
@@ -459,6 +468,11 @@ class Emitter:
         """Lines finalized so far (excludes the in-progress line)."""
         return len(self._lines)
 
+    def indent_col(self, extra_levels: int = 0) -> int:
+        """Column of the indent `extra_levels` deeper than the
+        current one, including any `_indent_offset`."""
+        return 4 * (self._indent + extra_levels) + self._indent_offset
+
     @property
     def indent_level(self) -> int:
         """Current indent depth in 4-space units (informational)."""
@@ -510,7 +524,7 @@ class Emitter:
                 f"line has {len(self._current)} chars starting "
                 f"with {preview!r}{ellipsis}"
             )
-        self._current = " " * (4 * self._indent)
+        self._current = " " * self.indent_col()
 
     def newline(self) -> None:
         """Finalize the current line and start a fresh one.
@@ -1208,7 +1222,7 @@ def _emit_text_block(emitter: Emitter, text: str) -> None:
     # introducing statement sits at the current emitter indent
     # level (we're called mid-line, just after `=`/`(`/etc.),
     # so the closing delimiter goes at `+4` of that level.
-    new_indent = (emitter.indent_level + 1) * 4
+    new_indent = emitter.indent_col(1)
     delta = new_indent - closing_indent
     # A uniform shift — in either direction — preserves the
     # compiled string, because JLS 3.10.6 strips the MINIMUM
@@ -2648,7 +2662,7 @@ def _emit_binary_expression(
         pair_col = (
             emitter.paren_align_col
             if emitter.paren_align_col is not None
-            else 4 * (emitter.indent_level + 1)
+            else emitter.indent_col(1)
         )
         pair_saved = emitter.snapshot()
         prev_align = emitter.set_paren_align_col(None)
@@ -2744,7 +2758,7 @@ def _emit_binary_expression(
     # P3 (every operator on own line) on overflow. For
     # non-boolean chains: greedy at the +4 continuation column;
     # P3 remains as defensive last-resort.
-    p2_col = 4 * (emitter.indent_level + 1)
+    p2_col = emitter.indent_col(1)
     fallback_saved = emitter.snapshot()
     if is_boolean:
         emit_p2()
@@ -4604,7 +4618,7 @@ def _emit_javadoc_block(
     # is `/**` (or `/** content...`) — emit as-is. Subsequent
     # interior lines are reflowed; the closing `*/` line is
     # emitted as-is.
-    indent = " " * (emitter.indent_level * 4)
+    indent = " " * emitter.indent_col()
     star_prefix = indent + " * "
 
     lines = raw.split("\n")
@@ -4942,7 +4956,7 @@ def _emit_comment(
     if "\n" not in text:
         if (
             text.startswith("//")
-            and emitter.column == 4 * emitter.indent_level
+            and emitter.column == emitter.indent_col()
             and emitter.column + len(text) > emitter.line_limit
             and not _is_directive_line_comment(text)
             and "://" not in text
@@ -5256,7 +5270,7 @@ def _emit_ternary_expression(
             "unexpected."
         )
 
-    cont_indent = " " * ((emitter.indent_level + 1) * 4)
+    cont_indent = " " * emitter.indent_col(1)
 
     def emit_t1() -> None:
         _emit_node(emitter, source, cond)
@@ -8378,14 +8392,16 @@ def _emit_lambda_block_body(
     the pre-0.6 code path.
     """
     arrow_leading = _current_line_leading_spaces(emitter)
-    # Round arrow_leading UP to the 4-space grid so
-    # body-indent-and-close-brace-indent both land on a
-    # multiple of 4 (matches the formatter's canonical
-    # indent grid used everywhere else).
-    close_indent_units = (arrow_leading + 3) // 4
-    body_indent_units = close_indent_units + 1
-    close_indent = 4 * close_indent_units
-    body_indent = 4 * body_indent_units
+    # 0.8.0: anchored at the arrow row's leading column exactly.
+    # 0.6.0 rounded it up to the 4-space grid, which put a chain
+    # segment's body and `})` one to three columns right of the
+    # chain's dots whenever those sat off the grid, and the next
+    # segment then stepped back left. The body indents 4 from the
+    # `.`; a remainder off the grid is carried as the emitter's
+    # indent offset, so blocks nested in the body follow it.
+    close_indent = arrow_leading
+    body_indent = arrow_leading + 4
+    body_indent_units, body_offset = divmod(body_indent, 4)
     statements = list(body.named_children)
     brace_row = body.start_point[0]
     emitter.write("{")
@@ -8413,23 +8429,28 @@ def _emit_lambda_block_body(
     # the body-indent level as their outer block. Restored
     # before the closing `}`.
     outer_indent = emitter._indent
+    outer_offset = emitter._indent_offset
     emitter._indent = body_indent_units
-    prev_stmt: Node | None = None
-    index = 0
-    while index < len(remaining):
-        stmt = remaining[index]
-        if prev_stmt is not None:
-            if stmt.start_point[0] - prev_stmt.end_point[0] > 1:
-                emitter.newline()
-        emitter.write(" " * body_indent)
-        _emit_node(emitter, source, stmt)
-        index, stmt = _attach_trailing_side_comments(
-            emitter, source, remaining, index, stmt
-        )
-        emitter.newline()
-        prev_stmt = stmt
-        index += 1
-    emitter._indent = outer_indent
+    emitter._indent_offset = body_offset
+    try:
+        prev_stmt: Node | None = None
+        index = 0
+        while index < len(remaining):
+            stmt = remaining[index]
+            if prev_stmt is not None:
+                if stmt.start_point[0] - prev_stmt.end_point[0] > 1:
+                    emitter.newline()
+            emitter.write(" " * body_indent)
+            _emit_node(emitter, source, stmt)
+            index, stmt = _attach_trailing_side_comments(
+                emitter, source, remaining, index, stmt
+            )
+            emitter.newline()
+            prev_stmt = stmt
+            index += 1
+    finally:
+        emitter._indent = outer_indent
+        emitter._indent_offset = outer_offset
     emitter.write(" " * close_indent)
     emitter.write("}")
 
@@ -10130,7 +10151,7 @@ def _push_indent_to_col(
     caller with a genuinely-shallower target would need to
     `pop_indent()` on its own before calling.
     """
-    current_indent_col = 4 * emitter._indent
+    current_indent_col = emitter.indent_col()
     delta = target_col - current_indent_col
     if delta <= 0:
         return (0, max(0, delta))
@@ -11898,7 +11919,7 @@ def _emit_method_chain_wrapped(
     # shallower position) would otherwise anchor its tail left of
     # the statement it belongs to. `max` keeps the tail at or
     # right of the canonical continuation column in every case.
-    p3_col = 4 * (emitter.indent_level + 1)
+    p3_col = emitter.indent_col(1)
     if chain_is_positional_arg and head is None:
         p3_col = max(p3_col, emitter.column + 4)
 
@@ -12813,7 +12834,7 @@ def _emit_method_invocation(
     emitter.restore(saved)
     _emit_node(emitter, source, object_node)
     emitter.newline()
-    emitter.write(" " * (4 * (emitter.indent_level + 1)))
+    emitter.write(" " * emitter.indent_col(1))
     emitter.write(".")
     _emit_node(emitter, source, name_node)
     _emit_node(emitter, source, arguments_node)
@@ -13812,7 +13833,7 @@ class _SnippetLayout:
         if node.type == "line_comment":
             for _, _, key in self.regions:
                 if key == node.start_byte:
-                    self.bases[key] = 4 * emitter.indent_level
+                    self.bases[key] = emitter.indent_col()
         elif (node.start_byte, node.end_byte) in self.unlimited:
             return _SNIPPET_UNLIMITED
         for first, last, key in self.regions:
