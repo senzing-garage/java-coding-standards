@@ -14003,6 +14003,11 @@ _ROW_LITERAL: Final[re.Pattern[str]] = re.compile(
 )
 
 
+_ROW_TYPE_ARGUMENTS: Final[re.Pattern[str]] = re.compile(
+    r"(?<=[\w$])<[^<>()]*>"
+)
+
+
 def _earlier_argument_on_row(prefix: str) -> bool:
     """Return True when `prefix` (the row up to an argument's `(`)
     holds an earlier argument of an enclosing call: a `,` outside
@@ -14010,6 +14015,15 @@ def _earlier_argument_on_row(prefix: str) -> bool:
     `->`, `{` or `;`, so a comma in a declared type or an earlier
     statement does not count."""
     text = _ROW_LITERAL.sub('""', prefix)
+    # Type arguments (`new HashMap<String, Integer>(`) hold commas that
+    # are not argument separators. A `<` touching an identifier opens
+    # one: the formatter spaces every comparison operator. Innermost
+    # first, so nested arguments collapse.
+    while True:
+        masked = _ROW_TYPE_ARGUMENTS.sub("", text)
+        if masked == text:
+            break
+        text = masked
     depth = 0
     for i in range(len(text) - 1, -1, -1):
         ch = text[i]

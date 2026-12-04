@@ -23,6 +23,14 @@ public class Demo
         assertEquals(keySingle, foo("Single-source and two-source constructors should produce equal keys ok"));
     }
 
+    void typeArgumentsAreNotArguments()
+    {
+        counts = new HashMap<String, Integer>(AbstractSchedulingService.FOLLOW_UP_DELAY_KEY_THAT_IS_MUCH_LONGER_THAN_ANYTHING_X);
+        for (Entry<String, Integer> entry : lookup(AbstractSchedulingService.FOLLOW_UP_DELAY_KEY_THAT_IS_MUCH_LONGER_THAN_ANYTHING_X)) {
+            run(entry);
+        }
+    }
+
     void fitsOnItsOwnRow()
     {
         doSomethingWithAValue(AbstractSchedulingService.FOLLOW_UP_DELAY_KEY_A_BIT_LONGER);

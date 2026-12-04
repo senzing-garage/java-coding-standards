@@ -3651,6 +3651,70 @@ def test_leaf_emit_writes_verbatim(
     assert emitter.finish() == (expected + "\n").encode("utf-8")
 
 
+class TestOverlongArgumentRowScan:
+    """`_earlier_argument_on_row` decides whether an over-long argument
+    would sit behind an earlier argument of an ENCLOSING call. Only a
+    `,` that separates arguments counts: not one inside a string, a
+    char literal or type arguments, and not one before an `=`, `->`,
+    `{` or `;`."""
+
+    @pytest.mark.parametrize(
+        "prefix, expected",
+        [
+            ("        assertThat(e.getMessage(), is(equalTo(", True),
+            ("        assertEquals(keySingle, foo(", True),
+            ('        foo("a, b", bar(', True),
+            ("        foo(a < b, bar(", True),
+            ("        long x = scheduling.getJsonNumber(", False),
+            ("        list.forEach(x -> foo(", False),
+            ('        foo("x -> y" + bar(', False),
+            ("        foo(',' + bar(", False),
+            ("        Map<String, Integer> m = foo(", False),
+            ("        m = new HashMap<String, Integer>(", False),
+            ("        use(new Pair<String, Map<K, V>>(", False),
+            ("        for (Entry<K, V> e : get(", False),
+            ("        return (Map<A, B>) foo(", False),
+            ("        if (a == b) foo(", False),
+            ("        if (a >= b) foo(", False),
+        ],
+    )
+    def test_scan(self, prefix: str, expected: bool) -> None:
+        assert format_java._earlier_argument_on_row(prefix) is expected
+
+
+class TestCommentedConditionAdvisory:
+    """A developer-wrapped condition holding a comment is kept as
+    written; it warns once when its CODE passes 80, and never for a
+    row whose only overflow is the trailing comment."""
+
+    @staticmethod
+    def _warnings(condition_rows: str) -> list:
+        src = (
+            "class T\n{\n    void m()\n    {\n"
+            f"        while ({condition_rows}) {{\n"
+            "            run();\n        }\n    }\n}\n"
+        )
+        warnings: list = []
+        format_java.format_source(src.encode(), warnings_out=warnings)
+        return warnings
+
+    def test_code_past_80_warns_once(self) -> None:
+        warnings = self._warnings(
+            "a" * 35 + " && " + "b" * 44 + "\n               // why\n"
+            "               && c"
+        )
+        assert len(warnings) == 1
+        assert "condition wrap" in warnings[0].message
+        assert "holds a comment" in warnings[0].message
+
+    def test_trailing_comment_overflow_is_silent(self) -> None:
+        warnings = self._warnings(
+            "aaaaaaaaaaaaaaaa && bbbbbbbbbbbbb // explain why this "
+            "condition is required here ok\n               && cccc"
+        )
+        assert warnings == []
+
+
 class TestFormatterWarnings:
     """Cover the formatter's non-blocking advisory channel.
 
