@@ -21,6 +21,12 @@ public class Demo
         }
     }
 
+    void nestedInAnotherCall()
+    {
+        list.forEach(foo(AbstractSchedulingService.FOLLOW_UP_DELAY_KEY_THAT_IS_MUCH_LONGER_THAN_ANYTHING_X));
+        list.forEach(x -> foo(AbstractSchedulingService.FOLLOW_UP_DELAY_KEY_THAT_IS_MUCH_LONGER_THAN_ANYTHING_X));
+    }
+
     void fitsOnItsOwnRow()
     {
         doSomethingWithAValue(

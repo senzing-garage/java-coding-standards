@@ -49,8 +49,8 @@ exactly as it would be without the comment. Whether a long note
 belongs on its own row above is the author's call, made by hand.
 
 The rule covers `//` comments only, after code that ends by column
-80. A row that is only a comment is still reflowed to the limit,
-and a `/* */` comment counts toward the row's length.
+80 or earlier. A row that is only a comment is still reflowed to the
+limit, and a `/* */` comment counts toward the row's length.
 
 ### Javadoc snippet demo code
 
@@ -1199,7 +1199,7 @@ each line — the call line's arguments through its trailing comma,
 and the continuation line's arguments through the closing `)` and
 whatever follows it on that line, such as the statement's `;`. The
 indent and the call's prefix do not count: the continuation is
-paren-aligned, so the question is whether the *call* looks balanced,
+paren-aligned, so the question is whether the _call_ looks balanced,
 not the line. Of the splits that fit, choose the one whose two lines
 are closest in length; on a tie, the call line takes the longer
 half.
@@ -1230,7 +1230,7 @@ line, the argument list is placed one argument per line instead
 ```
 
 Only a short continuation line is lopsided. A continuation line that
-is *longer* than the call line — typically a long last argument such
+is _longer_ than the call line — typically a long last argument such
 as an assertion message or a ternary after short leading arguments —
 stays priority 2:
 
@@ -2381,8 +2381,9 @@ balanced wrap instead:
   ```
 
   The call must be the whole value: a cast or any other operator in
-  front of it does not count, so `(Instant) method.invoke(null,
-  sourceText, locatorValue, null)` breaks at `=`.
+  front of it does not count, so
+  `(Instant) method.invoke(null, sourceText, locatorValue, null)`
+  breaks at `=`.
 
 - **A method chain** stays on the `=` line, dot-aligned, when the
   left-hand side is under **50%** of the `= value;` line; otherwise

@@ -3947,6 +3947,32 @@ def _line_length_exempt(text: str) -> bool:
         angle = text.find("<", index)
         if angle > index and text.find(">", angle) > angle:
             return True
+    return _trailing_comment_overflow_only(text)
+
+
+def _trailing_comment_overflow_only(text: str) -> bool:
+    """The last `ignorePattern` alternative, matched structurally
+    (Python's `re` has no variable-width lookbehind): a row that is
+    not only a comment, whose first `//` outside string and char
+    literals follows whitespace, and whose code before that
+    whitespace ends by column 80. A `/*` before the `//` disqualifies
+    the row, as in the regex."""
+    stripped = text.lstrip()
+    if not stripped or stripped[0] in "/*":
+        return False
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch in "\"'":
+            i += 1
+            while i < len(text) and text[i] != ch:
+                i += 2 if text[i] == "\\" else 1
+        elif text.startswith("/*", i):
+            return False
+        elif text.startswith("//", i):
+            code = text[:i]
+            return code != code.rstrip() and len(code.rstrip()) <= 80
+        i += 1
     return False
 
 
@@ -6406,10 +6432,30 @@ def _preserved_condition_fits(
     emitter.write_raw_lines(
         _node_source_text(source, condition), strip_trailing_ws=True
     )
+    # A condition holding a comment stays as written whatever its
+    # width: the wrap engine cannot place a comment inside an
+    # operator chain and would refuse the file. Otherwise every row
+    # must fit, a trailing `//` allowed past 80 as checkstyle allows.
+    if _contains_comment(condition):
+        return True
     rows = emitter._lines[saved[0]:] + [emitter._current]
-    if max(len(row) for row in rows) <= emitter.line_limit:
+    if all(
+        len(row) <= emitter.line_limit or _line_length_exempt(row)
+        for row in rows
+    ):
         return True
     emitter.restore(saved)
+    return False
+
+
+def _contains_comment(node: Node) -> bool:
+    """Return True when a comment sits anywhere inside `node`."""
+    stack = [node]
+    while stack:
+        n = stack.pop()
+        if n.type in ("line_comment", "block_comment"):
+            return True
+        stack.extend(n.children)
     return False
 
 
@@ -12330,11 +12376,12 @@ def _emit_method_chain_wrapped(
             emitter.write(" " * first_dot_col)
             emitter.write(".")
             emit_seg_track_wrap(seg)
-        rows = emitter._lines + [emitter._current]
+        start = min(wrapped_from, default=emitter.line_count)
+        rows = emitter._lines[start:] + [emitter._current]
         p2_segment_wrapped[0] = block_body_wrapped[0] or any(
             len(row) - len(row.lstrip(" ")) <= first_dot_col
             for before in wrapped_from
-            for row in rows[before + 1:]
+            for row in rows[before - start + 1:]
             if row.strip() and not row.lstrip(" ").startswith(".")
         )
 
@@ -13930,6 +13977,7 @@ _OVERLONG_BODY_TYPES: Final[frozenset[str]] = frozenset({
     "constructor_body",
     "switch_block",
 })
+_OVERLONG_CLOSERS: Final[re.Pattern[bytes]] = re.compile(rb"[\s)]*[;,]?")
 _OVERLONG_MARK_BASE: Final[int] = 0xE000
 _OVERLONG_FILL: Final[str] = "\uf8ff"
 _OVERLONG_PATTERN: Final[re.Pattern[str]] = re.compile(
@@ -13980,7 +14028,16 @@ def _emit_overlong_atom(
     # from its statement; the 1 is the `,` or `)` that follows it.
     if 4 * (depth + 1) + len(text) + 1 <= emitter.line_limit:
         return False
-    room = emitter.line_limit - emitter.column - emitter.tail_reserve - 1
+    # What must follow on the same row: the reserve the caller set,
+    # or the run of `)` (and a closing `;` / `,`) right after the
+    # argument, whichever is longer. A one-row argument list does not
+    # reserve its own `)` while it measures, so a nested call
+    # (`forEach(foo(LONG));`) would otherwise fill to the limit, let
+    # `));` overflow, and leave the outer `(` alone above it.
+    after = _OVERLONG_CLOSERS.match(source, node.end_byte).group(0)
+    closers = len(after.replace(b" ", b"").replace(b"\n", b""))
+    tail = max(emitter.tail_reserve + 1, closers)
+    room = emitter.line_limit - emitter.column - tail
     if len(text) <= room:
         return False
     # Only where it starts its row or follows its own `(`: placed
@@ -13992,6 +14049,10 @@ def _emit_overlong_atom(
     site = (node.start_point[0] + 1, node.start_point[1] + 1)
     index = emitter.overlong_sites.get(site)
     if index is None:
+        if len(emitter.overlong_atoms) > 0xFFF:
+            # Out of placeholder marks (`_OVERLONG_PATTERN`'s range);
+            # emit the rest at their real width.
+            return False
         index = len(emitter.overlong_atoms)
         emitter.overlong_atoms.append(text)
         emitter.overlong_sites[site] = index

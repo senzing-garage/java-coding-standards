@@ -62,11 +62,11 @@ The line budget is `_MAX_LINE` (80) minus a **`tail_reserve`** that accounts for
 
 The constructs handled by the wrap engine include:
 
-- Method declaration signatures (spec B11 type-parameter wrap; non-generic signature paren-align fallback).
-- Method-call arguments (P1 single-line / P2 two-line paren-aligned comma-packed / P3 paren-aligned one-per-line / P4 next-line single-indent).
-- Method-chain wrap (P1 single / P2 vertical-aligned dots / P3 continuation-indent fallback).
+- Method and constructor declaration signatures (spec B11 type-parameter wrap; paren-aligned / double-indented parameters; method name on a continuation line below a long return type).
+- Method-call arguments (P1 single-line / P2 two-line paren-aligned, split at the best-balanced comma / P3 paren-aligned one-per-line / P4 next-line single-indent).
+- Method-chain wrap (P1 single / P2 vertical-aligned dots / P3 continuation-indent fallback, the receiver keeping its first call when they fit together; a single call breaks before its `.` as a last resort).
 - Ternary wrap (T1 single / T2 break-before-`?` / T3 break-before-both).
-- Binary-expression wrap (P1 / P2 break-before-leftmost-op / P3 break-before-every-op).
+- Binary-expression wrap (P1 / P2 break-before-leftmost-op, one continuation row / P3 break-before-every-op; a break never lands level with the row it continues).
 - Class-header `extends` / `implements` wrap (B1) — combined-continuation form when type parameters allow, separate-line form when they don't.
 - Variable-declarator break-at-`=`.
 - Try-with-resources resource break-at-`=` (spec B8 preference order).

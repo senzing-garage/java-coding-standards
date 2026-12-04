@@ -28,7 +28,7 @@ own commit, before making other changes.
 
 **Method-call priority 2 splits for balance, not as late as
 possible.** Of the two-line, paren-aligned splits that fit, the one
-whose two lines carry the closest amount of text *after the `(`*
+whose two lines carry the closest amount of text _after the `(`_
 wins, ties going to the call line. The indent and the call's prefix
 are not counted, so it is the call that is balanced, not the line.
 
@@ -45,7 +45,7 @@ SzRecord record = new SzRecord("CUSTOMERS", "REC-001",
 If even the best split leaves the continuation line under 60% of
 the call line, priority 2 is lopsided and the list goes to priority
 3, one argument per line (skipping priority 2b). A continuation
-line that is *longer* than the call line is never lopsided — a long
+line that is _longer_ than the call line is never lopsided — a long
 last argument such as an assertion message stays priority 2 — and
 two-argument calls are exempt.
 
@@ -186,6 +186,8 @@ Across the five adopting repositories this clears 25 LineLength
 errors, all in `data-mart-replicator` tests, and changes the layout
 of that one statement. A row that is only a comment, a `//` inside
 a string literal, and code that itself passes 80 are still errors.
+Formatter advisories follow the same rule, so a row that checkstyle
+accepts this way never draws a warning.
 
 **Javadoc snippet demo code is measured as it is rendered.** The
 formatter wrapped `sz-sdk-java`'s demo code to 80 columns from the
@@ -311,17 +313,18 @@ the wrap engine that gave up:
                                        .longValue();
 ```
 
-The overflowing row is wider than before, since the argument no
-longer moves left: across the corpus the 35 affected rows went from
-a median of 88 columns to 95, and one `throw new
-IllegalStateException("Replicator failed …")` went from 2 rows, the
-second 91 wide, to one row of 119. They were checkstyle errors either way, and the fix is in the
-code (a shorter name, a local variable, or `CSOFF`/`CSON`). Across
-the five adopting repositories 29 statements in 14 files change,
-each at least one row shorter, and the number of rows past 80 is
-unchanged. The new "An argument too long for any column" section
-states the rule; fixture `arg_list_wrap/28` covers it, and
-`condition_wrap/09`, whose long string no longer moves, is updated.
+The overflowing row is wider than before, since the argument no longer
+moves left: across the corpus the 35 affected rows went from a median
+of 88 columns to 95, and one
+`throw new IllegalStateException("Replicator failed …")` went from 2
+rows, the second 91 wide, to one row of 119. They were checkstyle
+errors either way, and the fix is in the code (a shorter name, a local
+variable, or `CSOFF`/`CSON`). Across the five adopting repositories 29
+statements in 14 files change, each at least one row shorter, and the
+number of rows past 80 is unchanged. The new "An argument too long for
+any column" section states the rule; fixture `arg_list_wrap/28` covers
+it, and `condition_wrap/09`, whose long string no longer moves, is
+updated.
 
 **A single call breaks before its `.` when nothing else fits.** A
 call with one `.` (`name.m()`, `this.x.m()`) that did not fit even
@@ -425,13 +428,15 @@ defects, found in `data-mart-replicator`'s line-length sweep:
 - A developer-wrapped `while` or `synchronized` condition was kept
   verbatim even when its rows ran past 80 (two in
   `AbstractReportsTest`, at 103 and 104 columns). It is now kept only
-  while every row fits, and otherwise wraps like a single-row
-  condition.
+  while every row fits (a trailing `//` may pass 80, as checkstyle
+  allows), and otherwise wraps like a single-row condition. A
+  condition holding a comment is always kept as written, since the
+  wrap engine cannot place a comment inside an operator chain.
 
 Across the five adopting repositories 17 statements in 13 files
 change and 4 rows past 80 are cleared. The "General Continuation
-Indentation" section states the rule; fixture `binary_wrap/09`
-covers it.
+Indentation" section states the rule; fixtures `binary_wrap/09`
+and `condition_wrap/13` cover it.
 
 **A block lambda on a chain segment closes under the chain's dots.**
 The body and `}` of a block lambda whose `->` sits on a chain
@@ -740,8 +745,8 @@ lone arguments flush as well changes about 100 files there.
   with guards (the chain-shape order, the single-call scope, the lone
   operator argument) were mutation-tested: each guard, when removed,
   turns its fixture red.
-- **`data-mart-replicator`'s adoption tree passes checkstyle** (`mvn
-  -Pcheckstyle validate`, BUILD SUCCESS), down from 173 errors on
+- **`data-mart-replicator`'s adoption tree passes checkstyle**
+  (`mvn -Pcheckstyle validate`, BUILD SUCCESS), down from 173 errors on
   0.7.1, once its flagged statements take the 0.8.0 layout and its
   long string literals are split by hand. Most of those errors were
   literals, which the formatter never splits.

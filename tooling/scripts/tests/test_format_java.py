@@ -5421,12 +5421,43 @@ class TestLineLengthExemptMatchesCheckstyle:
         "package;",
     )
 
+    # The config's last alternative (a row whose overflow is a trailing
+    # `//` comment) needs a variable-width lookbehind, which Python's
+    # `re` lacks, so `_line_length_exempt` matches it structurally.
+    # These expectations were produced by running the config's full
+    # pattern through Java 21's `java.util.regex`, as checkstyle does.
+    TRAILING_COMMENT_ROWS = (
+        ("    int x = 1; // nothing special", True),
+        ("        foo(a);  // a comment that runs well past the eighty "
+         "column limit ok", True),
+        ("        // only a comment that runs well past the eighty column "
+         "limit for sure", False),
+        ('        String s = "http//x // not a comment"; // trailing '
+         "comment text long enough", True),
+        ("        x = 1; /* c */ // trailing comment text that is long "
+         "enough to overflow", False),
+        ("        " + "a" * 73 + "; // c", False),
+        ("        " + "a" * 71 + "; // c", True),
+        ("        char c = '\"'; // a quote char then a trailing comment "
+         "that is long", True),
+        ('        String s = "a \\" b"; x(); // escaped quote inside a '
+         "literal then comment", True),
+        ("        x = y;// no space before the comment marker so not "
+         "exempt even if long", False),
+        ("     * javadoc row // with slashes that is long enough to pass "
+         "eighty columns", False),
+    )
+
     def test_agrees_with_the_checkstyle_pattern(self) -> None:
         pattern = re.compile(self.CHECKSTYLE_PATTERN)
+        trailing = dict(self.TRAILING_COMMENT_ROWS)
         for line in self.LINES:
-            assert format_java._line_length_exempt(line) is bool(
-                pattern.search(line)
-            ), line
+            expected = bool(pattern.search(line)) or trailing.get(line, False)
+            assert format_java._line_length_exempt(line) is expected, line
+
+    def test_trailing_comment_alternative(self) -> None:
+        for line, expected in self.TRAILING_COMMENT_ROWS:
+            assert format_java._line_length_exempt(line) is expected, line
 
     def test_pattern_is_still_the_one_in_the_config(self) -> None:
         """Fails if the checkstyle config's `ignorePattern` drifts
