@@ -8639,11 +8639,14 @@ def _emit_method_reference(
         # children. Emit source verbatim as a fallback.
         emitter.write(_node_source_text(source, node))
         return
-    receiver = children[0]
-    name_part = children[1]
-    _emit_node(emitter, source, receiver)
+    _emit_node(emitter, source, children[0])
     emitter.write("::")
-    _emit_node(emitter, source, name_part)
+    # Everything after `::`: an explicit type witness and then the
+    # method name (`String::<T>valueOf`). Emitting only the first of
+    # them dropped the method name — invalid Java, and silent, since
+    # no comment was lost (0.8.0).
+    for part in children[1:]:
+        _emit_node(emitter, source, part)
 
 
 def _emit_super_interfaces(

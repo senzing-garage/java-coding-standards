@@ -3651,6 +3651,31 @@ def test_leaf_emit_writes_verbatim(
     assert emitter.finish() == (expected + "\n").encode("utf-8")
 
 
+class TestMethodReferenceKeepsEveryPart:
+    """`RECEIVER::<TYPES>NAME` emitted only its first part after `::`,
+    so a type witness dropped the method name (`String::<T>`), which
+    is invalid Java and lost no comment for the guard to catch."""
+
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            "String::<T>valueOf",
+            "this::<A, B>map",
+            "String::valueOf",
+            "Foo::new",
+            "super::toString",
+            "int[]::new",
+            "List<String>::size",
+        ],
+    )
+    def test_round_trips(self, expression: str) -> None:
+        src = (
+            "class T\n{\n    void m()\n    {\n"
+            f"        run({expression});\n    }}\n}}\n"
+        )
+        assert format_java.format_source(src.encode()).decode() == src
+
+
 class TestOverlongArgumentRowScan:
     """`_earlier_argument_on_row` decides whether an over-long argument
     would sit behind an earlier argument of an ENCLOSING call. Only a
