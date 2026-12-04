@@ -2529,6 +2529,34 @@ compute(
 | 2     | `-> ...` (arrow on own line within lambda)            | +8       |
 | 3     | `/ (first - second) ...` (body operator continuation) | +12      |
 
+**A break never lands level with the row it continues.** A line
+break that puts the continuation at the column where its own row
+starts adds a row without showing any nesting: the continued text
+reads as a sibling of whatever leads that row. When an expression
+starts partway into a row and its continuation would land there,
+it continues under the expression's own first operand instead,
+the operator acting as the indent:
+
+```java
+                // NOT this — `< maxEntityId)` reads as a sibling of `&&`
+                    && lastExpected.getPageMaximumValue()
+                    < maxEntityId)
+
+                // This — it continues under its own operand
+                    && lastExpected.getPageMaximumValue()
+                       < maxEntityId)
+```
+
+Rows that continue the SAME chain (each `&&` of one condition, each
+`+` of one concatenation) share a column by design; the rule is about
+a break inside one of those rows.
+
+A boolean chain's priority 2 (break before the first operator, the
+rest on one continuation row) only counts when that continuation
+really is one row. When an operand wraps inside it, every operator
+of the chain starts its own row (priority 3), rather than the next
+operator following a wrapped operand's tail mid-row.
+
 **Edge case — when cumulative indent itself exceeds 80**: the
 emit-and-warn rule from "Wrap Behavior — Cross-Cutting Rules"
 applies. In practice

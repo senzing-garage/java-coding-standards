@@ -2251,6 +2251,8 @@ def _emit_binary_expression(
     # level, never broken across continuation lines.
     root_op = node.children[1]
     root_precedence = _BINARY_OP_PRECEDENCE.get(root_op.type)
+    entry_col = emitter.column
+    entry_row_lead = len(emitter._current) - len(emitter._current.lstrip())
     leftmost = node
     while True:
         left_child = leftmost.children[0]
@@ -2304,11 +2306,15 @@ def _emit_binary_expression(
             emitter.write(" ")
             _emit_node(emitter, source, operand)
 
+    # Set when an operand wrapped inside P2's continuation row.
+    p2_continuation_wrapped = [False]
+
     def emit_p2() -> None:
         # Break before the leftmost operator; rest of chain
         # stays on a single continuation line at +4 indent.
         _emit_node(emitter, source, leftmost_operand)
         emitter.newline()
+        continuation_row = emitter.line_count
         emitter.push_indent()
         emitter.write_indent()
         for index, (op, operand) in enumerate(chain):
@@ -2318,6 +2324,7 @@ def _emit_binary_expression(
             emitter.write(" ")
             _emit_node(emitter, source, operand)
         emitter.pop_indent()
+        p2_continuation_wrapped[0] = emitter.line_count > continuation_row
 
     # Shared with `emit_greedy` — set when an operand of the
     # paren-aligned candidate (this function or `emit_greedy`
@@ -2760,11 +2767,34 @@ def _emit_binary_expression(
     # P3 remains as defensive last-resort.
     p2_col = emitter.indent_col(1)
     fallback_saved = emitter.snapshot()
+    if entry_col > entry_row_lead and p2_col <= entry_row_lead:
+        # 0.8.0: this expression starts partway into its row, and the
+        # +4 column is no deeper than where that row starts, so a
+        # break would put the continuation level with the row it
+        # continues, reading as a sibling of whatever leads that row:
+        #
+        #     && lastExpected.getPageMaximumValue()
+        #     < maxEntityId)
+        #
+        # Continue under the expression's own first operand instead,
+        # the operator acting as the indent, as in an argument.
+        emit_paren_candidate(entry_col)
+        _fire_wrap_overflow_advisory(
+            emitter, node, fallback_saved[0], "binary expression"
+        )
+        return
     if is_boolean:
         emit_p2()
     else:
         emit_greedy(p2_col)
-    if emitter.last_lines_max_width(fallback_saved[0]) <= effective_max:
+    # 0.8.0: P2 means ONE continuation row. When an operand wrapped
+    # inside it, the next operator was left mid-row after that
+    # operand's tail (`< maxEntityId) || (boundType.isUpper()`), so
+    # a boolean chain of three or more operands goes to P3 instead,
+    # every operator starting its own row.
+    packed = is_boolean and len(chain) > 1 and p2_continuation_wrapped[0]
+    fits = emitter.last_lines_max_width(fallback_saved[0]) <= effective_max
+    if fits and not packed:
         return
 
     greedy_over = overflowing_rows(fallback_saved[0])
@@ -6344,19 +6374,43 @@ def _emit_synchronized_statement(
         )
     header_comments = _header_side_comments(node, body)
     emitter.write("synchronized ")
-    if _node_spans_multiple_rows(cond):
-        emitter.write_raw_lines(
-            _node_source_text(source, cond), strip_trailing_ws=True
-        )
+    if _preserved_condition_fits(emitter, source, cond):
         _write_header_body_gap(
             emitter, source, header_comments, allman=True
         )
     else:
+        cond_start_line_count = emitter.line_count
         _emit_node(emitter, source, cond)
         _write_header_body_gap(
-            emitter, source, header_comments, allman=False
+            emitter, source, header_comments,
+            allman=emitter.line_count > cond_start_line_count,
         )
     _emit_node(emitter, source, body)
+
+
+def _preserved_condition_fits(
+    emitter: Emitter, source: bytes, condition: Node
+) -> bool:
+    """Write a multi-row source condition verbatim and return True,
+    or write nothing and return False.
+
+    A developer-wrapped condition is kept as written — but only
+    while every row fits (0.8.0). Kept regardless, a layout that ran
+    past 80 could never be fixed by the formatter, so it failed
+    checkstyle on every save; the condition now goes to the wrap
+    engine instead, like a single-row one.
+    """
+    if not _node_spans_multiple_rows(condition):
+        return False
+    saved = emitter.snapshot()
+    emitter.write_raw_lines(
+        _node_source_text(source, condition), strip_trailing_ws=True
+    )
+    rows = emitter._lines[saved[0]:] + [emitter._current]
+    if max(len(row) for row in rows) <= emitter.line_limit:
+        return True
+    emitter.restore(saved)
+    return False
 
 
 def _emit_explicit_constructor_invocation(
@@ -7320,13 +7374,9 @@ def _emit_while_statement(
         )
     header_comments = _header_side_comments(node, body)
     emitter.write("while ")
-    if _node_spans_multiple_rows(condition):
+    if _preserved_condition_fits(emitter, source, condition):
         # Preserve the developer-authored multi-line condition
         # verbatim from source; switch to Allman brace.
-        emitter.write_raw_lines(
-            _node_source_text(source, condition),
-            strip_trailing_ws=True,
-        )
         _write_header_body_gap(
             emitter, source, header_comments, allman=True
         )
@@ -12651,11 +12701,7 @@ def _emit_method_chain_wrapped(
                 continue
             args_wrapped[0] = False
             shape()
-            if (
-                shape_fits(p2_saved[0])
-                and shape_ok()
-                and not args_wrapped[0]
-            ):
+            if shape_fits(p2_saved[0]) and shape_ok() and not args_wrapped[0]:
                 return shape
             emitter.restore(p2_saved)
         best: tuple[int, Callable[[], None]] | None = None

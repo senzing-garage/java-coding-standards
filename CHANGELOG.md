@@ -384,6 +384,46 @@ were found by searching for British word endings directly.
 
 ### Fixed
 
+**Boolean conditions no longer pack an operator after a wrapped
+operand, and no break lands level with its own row.** Three related
+defects, found in `data-mart-replicator`'s line-length sweep:
+
+- A boolean chain's priority 2 (the rest of the chain on one
+  continuation row) was accepted even when an operand wrapped inside
+  that row, so the next `&&`/`||` followed the wrapped operand's
+  tail mid-row. Five `equals()` methods read like this:
+
+  ```java
+          // 0.7.1
+          return Objects.equals(this.dataSource, other.dataSource)
+              && this.entityCount == other.entityCount && this.recordCount
+                  == other.recordCount && this.unmatchedRecordCount
+                  == other.unmatchedRecordCount && Objects.equals(
+                      this.crossSummaries, other.crossSummaries);
+
+          // 0.8.0
+          return Objects.equals(this.dataSource, other.dataSource)
+              && this.entityCount == other.entityCount
+              && this.recordCount == other.recordCount
+              && this.unmatchedRecordCount == other.unmatchedRecordCount
+              && Objects.equals(this.crossSummaries, other.crossSummaries);
+  ```
+
+- An expression starting partway into a row could continue at the
+  column where that row starts (`&& a.compareTo(b)` / `> 0)`), so the
+  continuation read as a sibling of the row's leading operator. It now
+  continues under the expression's own first operand.
+- A developer-wrapped `while` or `synchronized` condition was kept
+  verbatim even when its rows ran past 80 (two in
+  `AbstractReportsTest`, at 103 and 104 columns). It is now kept only
+  while every row fits, and otherwise wraps like a single-row
+  condition.
+
+Across the five adopting repositories 17 statements in 13 files
+change and 4 rows past 80 are cleared. The "General Continuation
+Indentation" section states the rule; fixture `binary_wrap/09`
+covers it.
+
 **A block lambda on a chain segment closes under the chain's dots.**
 The body and `}` of a block lambda whose `->` sits on a chain
 segment's own line were anchored to that line's indent rounded up to
