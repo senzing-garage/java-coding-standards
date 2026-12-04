@@ -6434,28 +6434,22 @@ def _preserved_condition_fits(
     )
     # A condition holding a comment stays as written whatever its
     # width: the wrap engine cannot place a comment inside an
-    # operator chain and would refuse the file. Otherwise every row
-    # must fit, a trailing `//` allowed past 80 as checkstyle allows.
-    if _contains_comment(condition):
+    # operator chain and would refuse the file. A row that then
+    # overflows (other than by its trailing comment) is warned about.
+    # Otherwise every row must fit, as a single-row condition's would.
+    if _subtree_has_comment(condition):
+        _fire_wrap_overflow_advisory(
+            emitter, condition, saved[0], "condition",
+            remedy=(
+                "The condition holds a comment, so it is kept as "
+                "written; shorten it or move the comment above."
+            ),
+        )
         return True
     rows = emitter._lines[saved[0]:] + [emitter._current]
-    if all(
-        len(row) <= emitter.line_limit or _line_length_exempt(row)
-        for row in rows
-    ):
+    if max(len(row) for row in rows) <= emitter.line_limit:
         return True
     emitter.restore(saved)
-    return False
-
-
-def _contains_comment(node: Node) -> bool:
-    """Return True when a comment sits anywhere inside `node`."""
-    stack = [node]
-    while stack:
-        n = stack.pop()
-        if n.type in ("line_comment", "block_comment"):
-            return True
-        stack.extend(n.children)
     return False
 
 
@@ -14004,6 +13998,34 @@ def _holds_overlong_atom(emitter: Emitter, since: int) -> bool:
     )
 
 
+_ROW_LITERAL: Final[re.Pattern[str]] = re.compile(
+    r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\''
+)
+
+
+def _earlier_argument_on_row(prefix: str) -> bool:
+    """Return True when `prefix` (the row up to an argument's `(`)
+    holds an earlier argument of an enclosing call: a `,` outside
+    any parentheses closed within the row. The scan stops at `=`,
+    `->`, `{` or `;`, so a comma in a declared type or an earlier
+    statement does not count."""
+    text = _ROW_LITERAL.sub('""', prefix)
+    depth = 0
+    for i in range(len(text) - 1, -1, -1):
+        ch = text[i]
+        if ch == ")":
+            depth += 1
+        elif ch == "(":
+            depth = max(depth - 1, 0)
+        elif ch in "{;" or (ch == "=" and text[i - 1:i + 1] not in (
+            "==", "!=", "<=", ">="
+        )) or text.startswith("->", i):
+            return False
+        elif ch == "," and depth == 0:
+            return True
+    return False
+
+
 def _emit_overlong_atom(
     emitter: Emitter, source: bytes, node: Node
 ) -> bool:
@@ -14035,7 +14057,7 @@ def _emit_overlong_atom(
     # (`forEach(foo(LONG));`) would otherwise fill to the limit, let
     # `));` overflow, and leave the outer `(` alone above it.
     after = _OVERLONG_CLOSERS.match(source, node.end_byte).group(0)
-    closers = len(after.replace(b" ", b"").replace(b"\n", b""))
+    closers = sum(after.count(c) for c in b");,")
     tail = max(emitter.tail_reserve + 1, closers)
     room = emitter.line_limit - emitter.column - tail
     if len(text) <= room:
@@ -14045,6 +14067,11 @@ def _emit_overlong_atom(
     # shape overflows and the argument list wraps it onto its own row.
     before = emitter._current.rstrip()
     if before.strip() and not before.endswith("("):
+        return False
+    # The same holds one level out: nested in another call whose
+    # earlier argument shares the row (`assertThat(e.getMessage(),
+    # is(equalTo(LONG)))`), the argument would still sit behind it.
+    if _earlier_argument_on_row(before):
         return False
     site = (node.start_point[0] + 1, node.start_point[1] + 1)
     index = emitter.overlong_sites.get(site)

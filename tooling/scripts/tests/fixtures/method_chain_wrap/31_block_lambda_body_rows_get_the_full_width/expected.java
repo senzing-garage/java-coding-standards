@@ -11,7 +11,7 @@ class BlockLambdaBodyRows
             scheduledTask.getBackingTasks().forEach(task -> {
                 if (followUp) {
                     // since follow-up tasks are collapsed into a single backing
-                    this.followUpCompleteCount += multiplicityyyyyyyyyyyyyyy;
+                    this.followUpCompleteCount += multiplicityOfTheResultSet;
                 }
             });
         }
@@ -26,14 +26,14 @@ class BlockLambdaBodyRows
                 if (c) {
                     fail("Unexpectedly succeeded in adding record: "
                          + testData);
-                    this.count += mxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx;
+                    this.count += messageWithAnExtremelyLongNameThatFillsTheRow;
                 }
             });
             if (b) {
                 if (c) {
                     fail("Unexpectedly succeeded in adding record: "
                          + testData);
-                    this.count += mxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx;
+                    this.count += messageWithAnExtremelyLongNameThatFillsTheRow;
                 }
             }
         }

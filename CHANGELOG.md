@@ -431,7 +431,8 @@ defects, found in `data-mart-replicator`'s line-length sweep:
   while every row fits (a trailing `//` may pass 80, as checkstyle
   allows), and otherwise wraps like a single-row condition. A
   condition holding a comment is always kept as written, since the
-  wrap engine cannot place a comment inside an operator chain.
+  wrap engine cannot place a comment inside an operator chain, and
+  draws an advisory when its code runs past 80.
 
 Across the five adopting repositories 17 statements in 13 files
 change and 4 rows past 80 are cleared. The "General Continuation

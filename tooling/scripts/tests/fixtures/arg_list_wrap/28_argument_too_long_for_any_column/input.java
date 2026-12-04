@@ -19,6 +19,8 @@ public class Demo
     {
         list.forEach(foo(AbstractSchedulingService.FOLLOW_UP_DELAY_KEY_THAT_IS_MUCH_LONGER_THAN_ANYTHING_X));
         list.forEach(x -> foo(AbstractSchedulingService.FOLLOW_UP_DELAY_KEY_THAT_IS_MUCH_LONGER_THAN_ANYTHING_X));
+        assertThat(e.getMessage(), is(equalTo("Following parameters missing from config file: the.graph.connector.uri")));
+        assertEquals(keySingle, foo("Single-source and two-source constructors should produce equal keys ok"));
     }
 
     void fitsOnItsOwnRow()
