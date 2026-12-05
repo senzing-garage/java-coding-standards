@@ -593,9 +593,13 @@ builder.add(DELAY_KEY, 50)  // short delay so tasks get picked up
        .build();
 ```
 
-Two rarer positions are refused, leaving the file untouched, instead
-of being dropped: a comment between `else` and its branch, and one
-between a single call's receiver and its `.`.
+A comment after a branch's `}` and before `else` (`} // note`) stays
+beside the `}`, and `else` starts the next row, since a `//` comment
+ends the row. Two rarer positions are refused, leaving the file
+untouched, instead of being dropped: a comment between `else` and its
+branch, and one between a single call's receiver and its `.`. The same
+`} // note` before `catch`, `finally` or a do-while's `while` is
+refused by the comment-loss guard below.
 
 Across the five-repo corpus, 16 comments were lost this way: 2 Javadoc
 snippet `@highlight` tags in sz-sdk-java (0.5.1 adoption) and 14 chain
@@ -751,7 +755,7 @@ lone arguments flush as well changes about 100 files there.
 - **No comment can be lost silently.** `format_source` raises
   `CommentLossError` when the output's comment words differ from the
   input's, so `format_file.py` leaves the file untouched and exits 1.
-- **1365 tests pass**, with 26 new fixtures. Fixtures for the rules
+- **1366 tests pass**, with 27 new fixtures. Fixtures for the rules
   with guards (the chain-shape order, the single-call scope, the lone
   operator argument) were mutation-tested: each guard, when removed,
   turns its fixture red.

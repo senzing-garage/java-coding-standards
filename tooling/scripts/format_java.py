@@ -3801,20 +3801,40 @@ def _emit_if_statement(
     _emit_branch_as_block(emitter, source, consequence)
 
     if alternative is not None:
-        if _header_side_comments(node, alternative, after=consequence):
+        between = _header_side_comments(node, alternative, after=consequence)
+        else_token = next(
+            (c for c in node.children if c.type == "else"), None
+        )
+        before_else = [
+            c for c in between
+            if else_token is not None and c.start_byte < else_token.start_byte
+        ]
+        if len(before_else) != len(between):
             raise NotImplementedError(
                 "a comment between `else` and its branch is not yet "
                 "supported — it would be dropped. Move it inside the "
                 "branch."
             )
-        if alternative.type == "if_statement":
-            # else-if chain: dispatch the nested if_statement;
-            # its emitter writes "if (...) { ... }" starting
-            # at the current column (right after "} else ").
-            emitter.write(" else ")
-            _emit_node(emitter, source, alternative)
+        # 0.8.0: a comment after the branch's `}` and before `else`
+        # (`} // note`) stays beside the `}`. A `//` comment ends the
+        # row, so `else` then starts the next row at the statement's
+        # indent instead of cuddling.
+        for comment in before_else:
+            # Two spaces before an end-of-row comment (spec C6), one
+            # before a block comment that `else` follows on the row.
+            emitter.write("  " if comment.type == "line_comment" else " ")
+            _emit_node(emitter, source, comment)
+        if any(c.type == "line_comment" for c in before_else):
+            emitter.newline()
+            emitter.write_indent()
+            emitter.write("else ")
         else:
             emitter.write(" else ")
+        # else-if chain: the nested if_statement's emitter writes
+        # "if (...) { ... }" starting at the current column.
+        if alternative.type == "if_statement":
+            _emit_node(emitter, source, alternative)
+        else:
             _emit_branch_as_block(emitter, source, alternative)
 
 
