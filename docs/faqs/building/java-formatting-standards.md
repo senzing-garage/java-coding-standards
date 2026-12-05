@@ -62,11 +62,11 @@ The line budget is `_MAX_LINE` (80) minus a **`tail_reserve`** that accounts for
 
 The constructs handled by the wrap engine include:
 
-- Method declaration signatures (spec B11 type-parameter wrap; non-generic signature paren-align fallback).
-- Method-call arguments (P1 single-line / P2 two-line paren-aligned comma-packed / P3 paren-aligned one-per-line / P4 next-line single-indent).
-- Method-chain wrap (P1 single / P2 vertical-aligned dots / P3 continuation-indent fallback).
+- Method and constructor declaration signatures (spec B11 type-parameter wrap; paren-aligned / double-indented parameters; method name on a continuation line below a long return type).
+- Method-call arguments (P1 single-line / P2 two-line paren-aligned, split at the best-balanced comma / P3 paren-aligned one-per-line / P4 next-line single-indent).
+- Method-chain wrap (P1 single / P2 vertical-aligned dots / P3 continuation-indent fallback, the receiver keeping its first call when they fit together; a single call breaks before its `.` as a last resort).
 - Ternary wrap (T1 single / T2 break-before-`?` / T3 break-before-both).
-- Binary-expression wrap (P1 / P2 break-before-leftmost-op / P3 break-before-every-op).
+- Binary-expression wrap (P1 / P2 break-before-leftmost-op, one continuation row / P3 break-before-every-op; a break never lands level with the row it continues).
 - Class-header `extends` / `implements` wrap (B1) — combined-continuation form when type parameters allow, separate-line form when they don't.
 - Variable-declarator break-at-`=`.
 - Try-with-resources resource break-at-`=` (spec B8 preference order).
@@ -81,6 +81,24 @@ Unknown node types raise `NotImplementedError` with a clear "not yet supported" 
 The grammar version (`tree-sitter-java==0.23.5`) and the Python binding (`tree-sitter==0.26.0`) are pinned in `tooling/scripts/requirements.txt`. Bumps go through a calibration re-run against the fixture pairs under `tooling/scripts/tests/fixtures/`.
 
 `_PARSER` is wrapped in `threading.local`, so the formatter is safe to use from parallel pytest runs, batch formatters, and in-process services.
+
+### What the safety guards do and do not check
+
+`format_source` checks the **input** for parse errors (raising `ValueError`) and checks that the output keeps every comment word (raising `CommentLossError`). It does **not** re-parse its own output. An emitter that drops a token — a method name, a keyword — produces invalid Java that `format_file.py` writes to disk with exit 0 and `1 modified`. The only later signal is the next pass, which refuses the file with "refuses to emit output for input with parse errors": that message describes the formatter's earlier output, not the author's source.
+
+Token drops hide in grammar nodes whose children are partly **anonymous**. `node.named_children` skips keyword tokens, so an emitter that walks only named children silently loses them. Example: in `method_reference`, `new` in `Foo::new` is an anonymous token while the method name in `Foo::bar` is a named `identifier`; a type witness (`Foo::<T>bar`) or a comment adds a named child, shifting positions. When adding or changing an emitter, check every anonymous child the grammar rule can hold.
+
+When probing an emitter by hand, test the output, not only idempotency, because a second `format_source` call fails for both reasons:
+
+```python
+import sys
+sys.path.insert(0, "tooling/scripts")
+import format_java as f
+
+out = f.format_source(src)
+assert not f.has_parse_errors(f.parse_source(out))  # valid Java
+assert f.format_source(out) == out                   # idempotent
+```
 
 ## VSCode integration
 
