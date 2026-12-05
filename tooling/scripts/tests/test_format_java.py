@@ -3652,9 +3652,11 @@ def test_leaf_emit_writes_verbatim(
 
 
 class TestMethodReferenceKeepsEveryPart:
-    """`RECEIVER::<TYPES>NAME` emitted only its first part after `::`,
-    so a type witness dropped the method name (`String::<T>`), which
-    is invalid Java and lost no comment for the guard to catch."""
+    """`RECEIVER::<TYPES>NAME` emitted only its first named part after
+    `::`, so a type witness dropped the method name (`String::<T>`),
+    and the anonymous `new` keyword of a constructor reference
+    (`Foo::<T>new`) was never emitted at all — invalid Java either
+    way, with no comment lost for the guard to catch."""
 
     @pytest.mark.parametrize(
         "expression",
@@ -3666,6 +3668,9 @@ class TestMethodReferenceKeepsEveryPart:
             "super::toString",
             "int[]::new",
             "List<String>::size",
+            "Foo::<T>new",
+            "ArrayList::<String>new",
+            "Outer.super::baz",
         ],
     )
     def test_round_trips(self, expression: str) -> None:

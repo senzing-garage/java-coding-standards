@@ -8627,26 +8627,34 @@ def _emit_method_reference(
 ) -> None:
     """Emit `RECEIVER::METHOD` (or `Class::new`).
 
-    Per spec B6: no space on either side of `::`. The grammar
-    exposes the receiver as the first named child and the
-    method name as the second; emit each with `::` between,
-    no spaces.
+    Per spec B6: no space on either side of `::`. The receiver is the
+    first named child; everything after the `::` token follows it
+    with no spaces: an optional type witness, then the method name
+    or the `new` keyword (`String::<T>valueOf`, `Foo::<T>new`).
     """
-    children = [c for c in node.named_children]
-    if len(children) < 2:
-        # Method references with explicit type witness
-        # (`Class::<T>method`) surface with extra named
-        # children. Emit source verbatim as a fallback.
+    children = node.children
+    colons = next(
+        (i for i, c in enumerate(children) if c.type == "::"), None
+    )
+    receiver = node.named_children[0] if node.named_children else None
+    if colons is None or receiver is None:
         emitter.write(_node_source_text(source, node))
         return
-    _emit_node(emitter, source, children[0])
+    _emit_node(emitter, source, receiver)
+    for c in children[1:colons]:
+        if c.is_named:
+            # A comment between the receiver and `::`.
+            _emit_node(emitter, source, c)
     emitter.write("::")
-    # Everything after `::`: an explicit type witness and then the
-    # method name (`String::<T>valueOf`). Emitting only the first of
-    # them dropped the method name — invalid Java, and silent, since
-    # no comment was lost (0.8.0).
-    for part in children[1:]:
-        _emit_node(emitter, source, part)
+    # 0.8.0: every token after `::`. Emitting only the second named
+    # child dropped the method name after a type witness, and the
+    # anonymous `new` keyword is not a named child at all — either
+    # way invalid Java, and silent, since no comment was lost.
+    for c in children[colons + 1:]:
+        if c.is_named:
+            _emit_node(emitter, source, c)
+        else:
+            emitter.write(_node_source_text(source, c))
 
 
 def _emit_super_interfaces(

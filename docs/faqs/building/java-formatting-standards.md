@@ -82,6 +82,24 @@ The grammar version (`tree-sitter-java==0.23.5`) and the Python binding (`tree-s
 
 `_PARSER` is wrapped in `threading.local`, so the formatter is safe to use from parallel pytest runs, batch formatters, and in-process services.
 
+### What the safety guards do and do not check
+
+`format_source` checks the **input** for parse errors (raising `ValueError`) and checks that the output keeps every comment word (raising `CommentLossError`). It does **not** re-parse its own output. An emitter that drops a token — a method name, a keyword — produces invalid Java that `format_file.py` writes to disk with exit 0 and `1 modified`. The only later signal is the next pass, which refuses the file with "refuses to emit output for input with parse errors": that message describes the formatter's earlier output, not the author's source.
+
+Token drops hide in grammar nodes whose children are partly **anonymous**. `node.named_children` skips keyword tokens, so an emitter that walks only named children silently loses them. Example: in `method_reference`, `new` in `Foo::new` is an anonymous token while the method name in `Foo::bar` is a named `identifier`; a type witness (`Foo::<T>bar`) or a comment adds a named child, shifting positions. When adding or changing an emitter, check every anonymous child the grammar rule can hold.
+
+When probing an emitter by hand, test the output, not only idempotency, because a second `format_source` call fails for both reasons:
+
+```python
+import sys
+sys.path.insert(0, "tooling/scripts")
+import format_java as f
+
+out = f.format_source(src)
+assert not f.has_parse_errors(f.parse_source(out))  # valid Java
+assert f.format_source(out) == out                   # idempotent
+```
+
 ## VSCode integration
 
 - `.vscode/settings.json` — `[java].editor.formatOnSave: false` (we do NOT use redhat.java's built-in format-on-save). `emeraldwalk.runonsave` instead invokes `format_file.py` on Java save.

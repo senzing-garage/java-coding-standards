@@ -397,11 +397,13 @@ were found by searching for British word endings directly.
 ### Fixed
 
 **A method reference with a type witness lost its method name.**
-`String::<T>valueOf` was written as `String::<T>`: only the first part
-after `::` was emitted. The result was invalid Java and no comment
-was lost, so the comment-loss guard could not catch it; formatting
-the file again then refused it as a parse error. Every part after
-`::` is now emitted. Present since the formatter's first release.
+`String::<T>valueOf` was written as `String::<T>`, and `Foo::<T>new`
+as `Foo::<T>`: only the first named part after `::` was emitted, and
+the `new` keyword of a constructor reference is not a named part at
+all. The result was invalid Java and no comment was lost, so the
+comment-loss guard could not catch it; formatting the file again
+then refused it as a parse error. Every token after `::` is now
+emitted. Present since the formatter's first release.
 
 **Boolean conditions no longer pack an operator after a wrapped
 operand, and no break lands level with its own row.** Three related
@@ -749,7 +751,7 @@ lone arguments flush as well changes about 100 files there.
 - **No comment can be lost silently.** `format_source` raises
   `CommentLossError` when the output's comment words differ from the
   input's, so `format_file.py` leaves the file untouched and exits 1.
-- **1362 tests pass**, with 26 new fixtures. Fixtures for the rules
+- **1365 tests pass**, with 26 new fixtures. Fixtures for the rules
   with guards (the chain-shape order, the single-call scope, the lone
   operator argument) were mutation-tested: each guard, when removed,
   turns its fixture red.
