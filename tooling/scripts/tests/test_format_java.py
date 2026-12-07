@@ -644,10 +644,9 @@ class TestFormatSourceSubset:
         # paren-aligned, comma-packed)": when P1 single-line
         # would overflow 80 chars, pack as many args as fit on
         # the call line and align the continuation to the
-        # column right after `(`. Greedy packing — args go on
-        # the call line until adding the next one would push
-        # the line past 80; remaining args land at the paren-
-        # aligned continuation column.
+        # column right after `(`. Since 0.8.0 the split is the
+        # best balanced one, measured on the text after `(`,
+        # not the latest one that fits.
         src = (
             b"class A {\n"
             b"    void m() {\n"
@@ -657,20 +656,19 @@ class TestFormatSourceSubset:
             b"}\n"
         )
         out = format_java.format_source(src)
-        # The `(` lands at column 46, so continuation is at
-        # column 47 (46 leading spaces + the arg). The first
-        # three args (firstArg, secondArg, thirdArg) pack
-        # onto the call line; fourthArg breaks to the
-        # continuation.
+        # The continuation sits at 46 leading spaces, one past
+        # the `(`. The latest split (three args, then
+        # `fourthArg);`) is 30 chars against 11; splitting
+        # after `secondArg` is 20 against 21, the closest.
         assert out == (
             b"class A\n"
             b"{\n"
             b"    void m()\n"
             b"    {\n"
             b"        String r = svc.callSomeLongMethodName("
-            b"firstArg, secondArg, thirdArg,\n"
+            b"firstArg, secondArg,\n"
             b"                                              "
-            b"fourthArg);\n"
+            b"thirdArg, fourthArg);\n"
             b"    }\n"
             b"}\n"
         )
@@ -681,7 +679,8 @@ class TestFormatSourceSubset:
         # would exceed 80 chars, line-break before the arg.
         # The arg lands at `(indent_level + 1) * 4` (single-
         # indent past the statement start); the closing `)`
-        # stays on the arg's last line.
+        # stays on the arg's last line. A binary arg's operator
+        # rows line up with the arg (0.8.0).
         src = (
             b"class A {\n"
             b"    void m(Object x) {\n"
@@ -704,7 +703,7 @@ class TestFormatSourceSubset:
             b"            throw new IllegalArgumentException(\n"
             b'                "Cannot specify a secondary value'
             b' when "\n'
-            b'                    + "the primary value is null.'
+            b'                + "the primary value is null.'
             b' primary=[ " + x + " ]");\n'
             b"        }\n"
             b"    }\n"
@@ -3652,6 +3651,100 @@ def test_leaf_emit_writes_verbatim(
     assert emitter.finish() == (expected + "\n").encode("utf-8")
 
 
+class TestMethodReferenceKeepsEveryPart:
+    """`RECEIVER::<TYPES>NAME` emitted only its first named part after
+    `::`, so a type witness dropped the method name (`String::<T>`),
+    and the anonymous `new` keyword of a constructor reference
+    (`Foo::<T>new`) was never emitted at all — invalid Java either
+    way, with no comment lost for the guard to catch."""
+
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            "String::<T>valueOf",
+            "this::<A, B>map",
+            "String::valueOf",
+            "Foo::new",
+            "super::toString",
+            "int[]::new",
+            "List<String>::size",
+            "Foo::<T>new",
+            "ArrayList::<String>new",
+            "Outer.super::baz",
+        ],
+    )
+    def test_round_trips(self, expression: str) -> None:
+        src = (
+            "class T\n{\n    void m()\n    {\n"
+            f"        run({expression});\n    }}\n}}\n"
+        )
+        assert format_java.format_source(src.encode()).decode() == src
+
+
+class TestOverlongArgumentRowScan:
+    """`_earlier_argument_on_row` decides whether an over-long argument
+    would sit behind an earlier argument of an ENCLOSING call. Only a
+    `,` that separates arguments counts: not one inside a string, a
+    char literal or type arguments, and not one before an `=`, `->`,
+    `{` or `;`."""
+
+    @pytest.mark.parametrize(
+        "prefix, expected",
+        [
+            ("        assertThat(e.getMessage(), is(equalTo(", True),
+            ("        assertEquals(keySingle, foo(", True),
+            ('        foo("a, b", bar(', True),
+            ("        foo(a < b, bar(", True),
+            ("        long x = scheduling.getJsonNumber(", False),
+            ("        list.forEach(x -> foo(", False),
+            ('        foo("x -> y" + bar(', False),
+            ("        foo(',' + bar(", False),
+            ("        Map<String, Integer> m = foo(", False),
+            ("        m = new HashMap<String, Integer>(", False),
+            ("        use(new Pair<String, Map<K, V>>(", False),
+            ("        for (Entry<K, V> e : get(", False),
+            ("        return (Map<A, B>) foo(", False),
+            ("        if (a == b) foo(", False),
+            ("        if (a >= b) foo(", False),
+        ],
+    )
+    def test_scan(self, prefix: str, expected: bool) -> None:
+        assert format_java._earlier_argument_on_row(prefix) is expected
+
+
+class TestCommentedConditionAdvisory:
+    """A developer-wrapped condition holding a comment is kept as
+    written; it warns once when its CODE passes 80, and never for a
+    row whose only overflow is the trailing comment."""
+
+    @staticmethod
+    def _warnings(condition_rows: str) -> list:
+        src = (
+            "class T\n{\n    void m()\n    {\n"
+            f"        while ({condition_rows}) {{\n"
+            "            run();\n        }\n    }\n}\n"
+        )
+        warnings: list = []
+        format_java.format_source(src.encode(), warnings_out=warnings)
+        return warnings
+
+    def test_code_past_80_warns_once(self) -> None:
+        warnings = self._warnings(
+            "a" * 35 + " && " + "b" * 44 + "\n               // why\n"
+            "               && c"
+        )
+        assert len(warnings) == 1
+        assert "condition wrap" in warnings[0].message
+        assert "holds a comment" in warnings[0].message
+
+    def test_trailing_comment_overflow_is_silent(self) -> None:
+        warnings = self._warnings(
+            "aaaaaaaaaaaaaaaa && bbbbbbbbbbbbb // explain why this "
+            "condition is required here ok\n               && cccc"
+        )
+        assert warnings == []
+
+
 class TestFormatterWarnings:
     """Cover the formatter's non-blocking advisory channel.
 
@@ -3708,21 +3801,71 @@ class TestFormatterWarnings:
         # multiple indent levels.
         assert len(warnings) == 1
         # Under 0.5.2 F, source-preserve declines when a
-        # shift-up would overflow: this input (source at col
-        # 6, target col deeper) falls through to the wrap
-        # engine, which fires the "argument list could not
-        # fit within 80 chars" advisory. Pinning the wrap-
-        # engine message ensures a regression that re-enabled
-        # the mechanical shift-up (which would fire the older
-        # "source-preserved arg list overflows" message
-        # instead) would be caught.
+        # shift-up would overflow, so this input falls through to
+        # the wrap engine. Under 0.8.0 the literal cannot fit
+        # within 80 chars at any column, so it stays after its
+        # `(` rather than spending a row to overflow anyway, and
+        # the advisory names the argument as the cause. Pinning
+        # that message ensures a regression that re-enabled the
+        # mechanical shift-up (which would fire the older
+        # "source-preserved arg list overflows" message instead)
+        # would be caught.
         for warning in warnings:
             assert warning.line > 0
             assert warning.column > 0
-            assert "argument list" in warning.message
+            assert "argument is 73 chars" in warning.message
             assert (
-                "could not fit within 80 chars" in warning.message
+                "cannot fit within 80 chars at any position"
+                in warning.message
             )
+
+    def test_warning_for_single_call_that_cannot_fit(self) -> None:
+        # 0.8.0: a single call (`name.m()`, `this.x.m()`) that does
+        # not fit even with a break before its `.` stays on one row
+        # and says so. Before, the receiver's field-access advisory
+        # fired instead, measured only the receiver (82 for a 95-wide
+        # row) and claimed there was nowhere to break; a call with a
+        # short receiver and a long method name fired nothing.
+        src = (
+            b"public class A {\n"
+            b"    void m() {\n"
+            b"        if (a) {\n"
+            b"            if (b) {\n"
+            b"                this.someReplicationProviderInstanceWithAnExtremelyLongNameIndeed.initialize();\n"
+            b"                someReplicationProvider.initializeTheConnectionProviderNowWithAVeryLongMethodName();\n"
+            b"            }\n"
+            b"        }\n"
+            b"    }\n"
+            b"}\n"
+        )
+        warnings: list[format_java.FormatterWarning] = []
+        out = format_java.format_source(src, warnings_out=warnings)
+        rows = [
+            row for row in out.decode().split("\n") if "initialize" in row
+        ]
+        assert [w.width for w in warnings] == [len(row) for row in rows]
+        assert [w.width for w in warnings] == [95, 100]
+        for warning in warnings:
+            assert warning.message.startswith(
+                "method call wrap could not fit within 80 chars"
+            )
+            assert "Even with a break before `.initialize" in warning.message
+
+    def test_no_warning_for_a_wrapped_try_header_that_fits(self) -> None:
+        # 0.8.0: a single-resource header reserved `) {` while laying
+        # out its resource, but a wrapped header puts `{` on its own
+        # row, so a 79-column row was judged 81 and warned.
+        src = (
+            b"class T\n{\n    void m() throws Exception\n    {\n"
+            b"        if (a) {\n"
+            b"            try (PreparedStatement ps = conn.prepareStatement("
+            b'"SELECT COUNT(*) FROM sz_follow_up_tasks WHERE signature = ?"))'
+            b" {\n                run();\n            }\n        }\n    }\n}\n"
+        )
+        warnings: list[format_java.FormatterWarning] = []
+        out = format_java.format_source(src, warnings_out=warnings)
+        assert warnings == []
+        assert max(len(row) for row in out.decode().split("\n")) <= 80
 
     def test_warning_for_binary_wrap_overflow(self) -> None:
         # Item 11: when the binary cascade commits its C1
@@ -4779,7 +4922,7 @@ class TestSplitsInlineTag:
             # reported a split here and refused good candidates.
             (["the set {a,", "b} of things"], False),
             # A nested body closes where it REALLY closes —
-            # cancelling on the first `}` called these unsplit.
+            # canceling on the first `}` called these unsplit.
             (["{@code new int[]{1, 2}", "}"], True),
             (["{@code {a, b}", "tail}"], True),
             (["{@code Map<K, {V}>", "extra}"], True),
@@ -5388,12 +5531,43 @@ class TestLineLengthExemptMatchesCheckstyle:
         "package;",
     )
 
+    # The config's last alternative (a row whose overflow is a trailing
+    # `//` comment) needs a variable-width lookbehind, which Python's
+    # `re` lacks, so `_line_length_exempt` matches it structurally.
+    # These expectations were produced by running the config's full
+    # pattern through Java 21's `java.util.regex`, as checkstyle does.
+    TRAILING_COMMENT_ROWS = (
+        ("    int x = 1; // nothing special", True),
+        ("        foo(a);  // a comment that runs well past the eighty "
+         "column limit ok", True),
+        ("        // only a comment that runs well past the eighty column "
+         "limit for sure", False),
+        ('        String s = "http//x // not a comment"; // trailing '
+         "comment text long enough", True),
+        ("        x = 1; /* c */ // trailing comment text that is long "
+         "enough to overflow", False),
+        ("        " + "a" * 73 + "; // c", False),
+        ("        " + "a" * 71 + "; // c", True),
+        ("        char c = '\"'; // a quote char then a trailing comment "
+         "that is long", True),
+        ('        String s = "a \\" b"; x(); // escaped quote inside a '
+         "literal then comment", True),
+        ("        x = y;// no space before the comment marker so not "
+         "exempt even if long", False),
+        ("     * javadoc row // with slashes that is long enough to pass "
+         "eighty columns", False),
+    )
+
     def test_agrees_with_the_checkstyle_pattern(self) -> None:
         pattern = re.compile(self.CHECKSTYLE_PATTERN)
+        trailing = dict(self.TRAILING_COMMENT_ROWS)
         for line in self.LINES:
-            assert format_java._line_length_exempt(line) is bool(
-                pattern.search(line)
-            ), line
+            expected = bool(pattern.search(line)) or trailing.get(line, False)
+            assert format_java._line_length_exempt(line) is expected, line
+
+    def test_trailing_comment_alternative(self) -> None:
+        for line, expected in self.TRAILING_COMMENT_ROWS:
+            assert format_java._line_length_exempt(line) is expected, line
 
     def test_pattern_is_still_the_one_in_the_config(self) -> None:
         """Fails if the checkstyle config's `ignorePattern` drifts
@@ -5869,6 +6043,66 @@ class TestCatchHeaderComments:
         ).encode()
         out = format_java.format_source(src, warnings_out=[]).decode()
         assert "// ordinary" in out
+
+
+class TestCommentLossGuard:
+    """`format_source` refuses to return output that lost comment
+    words, whatever emitter dropped them.
+
+    Before 0.8.0, comments in control-statement headers and between
+    method-chain segments were silently deleted; the guard is the
+    backstop for any position still unhandled.
+    """
+
+    _SRC = (
+        "public class T\n{\n    void t()\n    {\n"
+        "        run(); // keep these words\n"
+        "    }\n}\n"
+    ).encode()
+
+    def test_dropped_comment_raises(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An emitter that drops a comment trips the guard."""
+        monkeypatch.setitem(
+            format_java._NODE_EMITTERS,
+            "line_comment",
+            lambda emitter, source, node: None,
+        )
+        with pytest.raises(
+            format_java.CommentLossError, match="'keep'"
+        ):
+            format_java.format_source(self._SRC)
+
+    def test_reflow_is_not_loss(self) -> None:
+        """Re-flowing a long comment changes only whitespace and
+        markers, so the words survive and nothing is raised."""
+        words = " ".join(["word"] * 30)
+        src = (
+            "public class T\n{\n    void t()\n    {\n"
+            f"        // {words}\n"
+            "        run();\n    }\n}\n"
+        ).encode()
+        out = format_java.format_source(src).decode()
+        assert out.count("word") == 30
+
+    def test_comment_between_else_and_branch_is_refused(self) -> None:
+        src = (
+            "public class T\n{\n    void t(boolean a)\n    {\n"
+            "        if (a) {\n            x();\n        } else // why\n"
+            "        {\n            y();\n        }\n    }\n}\n"
+        ).encode()
+        with pytest.raises(NotImplementedError, match="`else`"):
+            format_java.format_source(src)
+
+    def test_comment_before_single_call_dot_is_refused(self) -> None:
+        src = (
+            "public class T\n{\n    void t()\n    {\n"
+            "        receiver // why\n            .run();\n"
+            "    }\n}\n"
+        ).encode()
+        with pytest.raises(NotImplementedError, match="receiver"):
+            format_java.format_source(src)
 
 
 class TestDeclarationMatchesAssignmentTwin:
@@ -6943,3 +7177,142 @@ class TestEnumConstantReservesItsSeparator:
         assert widest > 80, out
         assert warnings, "a row that cannot fit must warn"
         assert warnings[0].width == widest, (warnings[0].width, widest)
+
+
+class TestSnippetLayout:
+    """Javadoc snippet markup in demo code: regions are measured from
+    their own indent, and a row that carries a markup tag is never
+    wrapped. The fixtures under `snippet_markup/` cover the emitted
+    shapes; these pin the markup parsing they depend on.
+    """
+
+    @staticmethod
+    def _layout(body: str) -> format_java._SnippetLayout:
+        src = "public class T\n{\n    void t()\n    {\n" + body + "    }\n}\n"
+        return format_java._SnippetLayout(format_java.parse_source(
+            src.encode()
+        ))
+
+    def test_tags_and_quoted_attributes(self) -> None:
+        """Several tags per comment; a quoted value is one token, so a
+        `region` inside a regex is not a region attribute."""
+        tags = format_java._snippet_tags(
+            '// @replace regex="region = " replacement=""'
+            ' @highlight region type=italic'
+        )
+        assert tags == [
+            ("replace", {"regex": "region = ", "replacement": ""}),
+            ("highlight", {"region": None, "type": "italic"}),
+        ]
+
+    def test_ordinary_comment_is_not_markup(self) -> None:
+        assert format_java._snippet_tags("// see @highlight docs") == []
+        assert format_java._snippet_tags("// @param is not markup") == []
+
+    def test_named_end_closes_its_own_region(self) -> None:
+        """`@end region="outer"` closes the `@start`, not the
+        highlight region opened inside it, which a bare `@end`
+        closes: `b()` is inside the region and `c()` is not."""
+        body = (
+            '        // @start region="outer"\n'
+            '        // @highlight region="hl"\n'
+            "        a();\n"
+            "        // @end\n"
+            "        b();\n"
+            '        // @end region="outer"\n'
+            "        c();\n"
+        )
+        layout = self._layout(body)
+        assert len(layout.regions) == 1
+        first, last, _ = layout.regions[0]
+        src = body.encode()
+        offset = len(b"public class T\n{\n    void t()\n    {\n")
+        assert first < offset + src.index(b"b();") < last
+        assert last < offset + src.index(b"c();")
+
+    def test_only_the_outermost_start_region_is_kept(self) -> None:
+        layout = self._layout(
+            '        // @start region="outer"\n'
+            '        // @start region="inner"\n'
+            "        a();\n"
+            '        // @end region="inner"\n'
+            '        // @end region="outer"\n'
+        )
+        assert len(layout.regions) == 1
+
+    def test_unbalanced_end_is_ignored(self) -> None:
+        layout = self._layout(
+            '        // @end region="nothing"\n        a();\n'
+        )
+        assert layout.regions == []
+
+    def test_file_without_markup_keeps_the_plain_emitter(self) -> None:
+        """No markup means no layout: every non-demo file formats
+        exactly as before."""
+        layout = self._layout("        a();  // an ordinary comment:\n")
+        assert not layout.regions and not layout.unlimited
+
+
+class TestTrailingLineComments:
+    """A trailing `//` comment is kept beside its row, not in it, so it
+    never changes the code's layout and may run past the limit. The
+    shared checkstyle LineLength `ignorePattern` accepts such a row
+    when its code fits.
+    """
+
+    @staticmethod
+    def _format(body: str) -> tuple[str, list[format_java.FormatterWarning]]:
+        src = "class T\n{\n    void m()\n    {\n" + body + "    }\n}\n"
+        warnings: list[format_java.FormatterWarning] = []
+        out = format_java.format_source(src.encode(), warnings_out=warnings)
+        return out.decode(), warnings
+
+    def test_overflowing_comment_stays_on_its_row(self) -> None:
+        """The `=` decision measured the comment and broke the chain
+        differently than it would without it; it no longer does."""
+        chain = (
+            "        JsonObject config = Json\n"
+            "            .createObjectBuilder()\n"
+            "            .add(AbstractSchedulingService.CONCURRENCY_KEY, 1){}\n"
+            "            .add(AbstractSchedulingService.POSTPONED_TIMEOUT_KEY, 100)\n"
+            "            .build();\n"
+        )
+        comment = "  // Single thread to force serialization"
+        with_comment, warnings = self._format(chain.format(comment))
+        without, _ = self._format(chain.format(""))
+        assert with_comment.replace(comment, "") == without
+        assert comment + "\n" in with_comment
+        assert warnings == []
+
+    def test_simple_statement_keeps_its_comment_and_layout(self) -> None:
+        out, warnings = self._format(
+            "        Scheduler scheduler = service.createScheduler(false);"
+            "  // false = primary tasks\n"
+        )
+        assert (
+            "        Scheduler scheduler = service.createScheduler(false);"
+            "  // false = primary tasks\n"
+        ) in out
+        assert warnings == []
+
+    def test_code_after_a_trailing_comment_is_refused(self) -> None:
+        emitter = format_java.Emitter()
+        emitter.write("x();  ")
+        emitter.write_trailing_line_comment("// note")
+        assert emitter.column == len("x();")
+        emitter.write("  ")
+        with pytest.raises(ValueError):
+            emitter.write("y();")
+
+    def test_restore_drops_a_speculative_comment(self) -> None:
+        emitter = format_java.Emitter()
+        emitter.write("a();")
+        emitter.newline()
+        saved = emitter.snapshot()
+        emitter.write("b();  ")
+        emitter.write_trailing_line_comment("// gone")
+        emitter.newline()
+        emitter.restore(saved)
+        emitter.write("c();  ")
+        emitter.write_trailing_line_comment("// kept")
+        assert emitter.finish() == b"a();\nc();  // kept\n"
