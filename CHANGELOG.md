@@ -705,6 +705,12 @@ try (InputStream is
 }
 ```
 
+Once the header wraps, only the `)` follows the resource on its row,
+so the resource is laid out against that alone rather than against
+`) {`. Charging the two columns no row carries judged a 79-column row
+81, which drew a false advisory and broke the header at `=` when the
+value fitted after it. Fixture `allman_braces/23`.
+
 **Wrapped operators in an argument stay aligned with the argument
 ([#53](https://github.com/senzing-garage/java-coding-standards/issues/53)).**
 
@@ -755,7 +761,7 @@ lone arguments flush as well changes about 100 files there.
 - **No comment can be lost silently.** `format_source` raises
   `CommentLossError` when the output's comment words differ from the
   input's, so `format_file.py` leaves the file untouched and exits 1.
-- **1366 tests pass**, with 27 new fixtures. Fixtures for the rules
+- **1368 tests pass**, with 28 new fixtures. Fixtures for the rules
   with guards (the chain-shape order, the single-call scope, the lone
   operator argument) were mutation-tested: each guard, when removed,
   turns its fixture red.

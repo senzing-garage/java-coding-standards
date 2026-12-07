@@ -8242,18 +8242,33 @@ def _emit_try_with_resources_statement(
     # chars on disk. Several resources always wrap and break
     # Allman, so only the `)` follows the last.
     prev_reserve = emitter.tail_reserve
-    emitter.set_tail_reserve(
-        prev_reserve + (3 if len(resources) == 1 else 1)
-    )
-    try:
-        for index, resource in enumerate(resources):
-            if index > 0:
-                emitter.write(";")
-                emitter.newline()
-                emitter.write(" " * align_col)
-            _emit_node(emitter, source, resource)
-    finally:
-        emitter.set_tail_reserve(prev_reserve)
+
+    def emit_resources(reserve: int) -> None:
+        emitter.set_tail_reserve(prev_reserve + reserve)
+        try:
+            for index, resource in enumerate(resources):
+                if index > 0:
+                    emitter.write(";")
+                    emitter.newline()
+                    emitter.write(" " * align_col)
+                _emit_node(emitter, source, resource)
+        finally:
+            emitter.set_tail_reserve(prev_reserve)
+
+    saved = emitter.snapshot()
+    emit_resources(3 if len(resources) == 1 else 1)
+    if len(resources) == 1 and emitter.line_count > header_start:
+        # 0.8.0: the header wrapped, so its `{` goes Allman and only
+        # the `)` follows the resource. Measuring against `) {`
+        # charged two columns no row carries: a 79-column row was
+        # judged 81 and drew a false advisory. Lay it out again with
+        # the true reserve, unless that lets it fit on one row, where
+        # the ` {` would follow after all.
+        emitter.restore(saved)
+        emit_resources(1)
+        if emitter.line_count == header_start:
+            emitter.restore(saved)
+            emit_resources(3)
     emitter.write(")")
 
     # A header that wrapped is a multi-line condition, so the brace

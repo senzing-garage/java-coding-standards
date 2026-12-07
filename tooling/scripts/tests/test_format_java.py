@@ -3851,6 +3851,22 @@ class TestFormatterWarnings:
             )
             assert "Even with a break before `.initialize" in warning.message
 
+    def test_no_warning_for_a_wrapped_try_header_that_fits(self) -> None:
+        # 0.8.0: a single-resource header reserved `) {` while laying
+        # out its resource, but a wrapped header puts `{` on its own
+        # row, so a 79-column row was judged 81 and warned.
+        src = (
+            b"class T\n{\n    void m() throws Exception\n    {\n"
+            b"        if (a) {\n"
+            b"            try (PreparedStatement ps = conn.prepareStatement("
+            b'"SELECT COUNT(*) FROM sz_follow_up_tasks WHERE signature = ?"))'
+            b" {\n                run();\n            }\n        }\n    }\n}\n"
+        )
+        warnings: list[format_java.FormatterWarning] = []
+        out = format_java.format_source(src, warnings_out=warnings)
+        assert warnings == []
+        assert max(len(row) for row in out.decode().split("\n")) <= 80
+
     def test_warning_for_binary_wrap_overflow(self) -> None:
         # Item 11: when the binary cascade commits its C1
         # emit + warn fallback with a line wider than 80
