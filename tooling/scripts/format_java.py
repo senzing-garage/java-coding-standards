@@ -114,7 +114,7 @@ __version__: Final[str] = "0.8.0"
 # calibration-gate re-run; the emitter dispatches on grammar node
 # names that can drift between grammar releases.
 GRAMMAR_VERSION: Final[dict[str, str]] = {
-    "tree-sitter": "0.26.0",
+    "tree-sitter": "0.26.1",
     "tree-sitter-java": "0.23.5",
 }
 
