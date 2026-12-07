@@ -394,6 +394,14 @@ CHANGELOG entries and in formatter and test comments (`generalising`,
 change. As 0.7.1 noted, cspell does not catch most of these, so they
 were found by searching for British word endings directly.
 
+**Dependencies.** `tree-sitter` 0.26.0 → 0.26.1 (with
+`GRAMMAR_VERSION` to match) and the test requirement `pytest>=9.2.0`.
+Formatting the five adopting repositories under 0.26.0 and 0.26.1
+gives byte-identical output. Re-install with
+`pip install -r tooling/scripts/requirements.txt`; the pin test fails
+against an older installed `tree-sitter`. `tree-sitter` 0.27.0 is
+newer but was inside the 21-day Dependabot cooldown at release.
+
 ### Fixed
 
 **A method reference with a type witness lost its method name.**
