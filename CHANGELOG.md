@@ -10,7 +10,7 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.8.0] - 2026-12-04
+## [0.8.0] - 2026-12-07
 
 Defects and spec gaps found while adopting 0.7.1 in
 `data-mart-replicator`. This is a minor release because it changes
