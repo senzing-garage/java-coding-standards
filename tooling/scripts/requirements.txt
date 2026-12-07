@@ -17,8 +17,9 @@
 # its bump PRs always arrive red; bump `GRAMMAR_VERSION` in the
 # same commit to make them green.
 
-# tree-sitter Python binding. 0.26.0 was released 2026-06-30 and
-# was still the latest on PyPI when checked on 2026-10-16. The
+# tree-sitter Python binding. 0.26.1 was released 2026-11-09. When
+# checked on 2026-12-07, 0.27.0 (2026-11-23) was newer but still inside
+# the 21-day Dependabot cooldown. The
 # release date is a fact; "latest" is not, so it carries the date
 # it was checked rather than claiming to be current forever.
 # Dependabot will say when that changes. Pins like this also
