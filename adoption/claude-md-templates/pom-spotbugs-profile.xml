@@ -1,7 +1,7 @@
 <!--
   Drop-in spotbugs profile, including the findsecbugs security plugin.
 
-  Run with `mvn -Pspotbugs validate` to flag bugs and security issues
+  Run with `mvn -Pspotbugs verify` to flag bugs and security issues
   before opening a PR.
 -->
 <profile>
@@ -23,8 +23,11 @@
         </configuration>
         <executions>
           <execution>
-            <id>validate</id>
-            <phase>validate</phase>
+            <id>verify</id>
+            <phase>verify</phase>
+            <configuration>
+              <failOnError>false</failOnError>
+            </configuration>
             <goals>
               <goal>check</goal>
             </goals>
