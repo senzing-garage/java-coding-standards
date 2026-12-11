@@ -25,7 +25,7 @@
 
 **SHELL-GATED (mechanical; deterministic test, no LLM judgment):**
 
-- `mvn -Pspotbugs clean compile spotbugs:check` — run iff `git diff --name-only origin/main...HEAD -- 'src/**/*.java' 'pom.xml' | grep .` is non-empty. Otherwise skip with note "no Java code changes."
+- `mvn -Pspotbugs compile spotbugs:check` — run iff `git diff --name-only origin/main...HEAD -- 'src/**/*.java' 'pom.xml' | grep .` is non-empty. Otherwise skip with note "no Java code changes."
 - `pip-audit` / `safety check` — run iff `git diff --name-only origin/main...HEAD -- '**/requirements*.txt' '**/pyproject.toml' | grep .` is non-empty.
 
 **ALWAYS RUN (no skip ever, both modes):**
@@ -58,7 +58,7 @@ Group D dominates wall time; A, B, C should complete while tests run. Sequential
 | Lint            | `mvn -Pcheckstyle validate`                         | `./gradlew checkstyleMain`                      | `ruff check` (if configured)                    |
 | Type Check      | (compile catches it)                                | (compile catches it)                            | `mypy` (if configured)                          |
 | Compile         | `mvn compile`                                       | `./gradlew compileJava`                         | (none — interpreted)                            |
-| Static Analysis | `mvn -Pspotbugs clean compile spotbugs:check` (if profile exists) | `./gradlew spotbugsMain`                        | (Bandit if configured)                          |
+| Static Analysis | `mvn -Pspotbugs compile spotbugs:check` (if profile exists) | `./gradlew spotbugsMain`                        | (Bandit if configured)                          |
 | Tests           | `mvn test`                                          | `./gradlew test`                                | `pytest`                                        |
 | Coverage        | `mvn -Pjacoco verify` (if profile exists)           | `./gradlew jacocoTestReport`                    | `pytest --cov` (if configured)                  |
 | Package         | `mvn package` (`--full` only)                       | `./gradlew build -x test` (`--full` only)       | (none for libraries)                            |
