@@ -13,6 +13,7 @@
         <artifactId>spotbugs-maven-plugin</artifactId>
         <version>4.9.8.3</version>
         <configuration>
+          <failThreshold>High</failThreshold>
           <plugins>
             <plugin>
               <groupId>com.h3xstream.findsecbugs</groupId>
@@ -25,9 +26,6 @@
           <execution>
             <id>verify</id>
             <phase>verify</phase>
-            <configuration>
-              <failThreshold>High</failThreshold>
-            </configuration>
             <goals>
               <goal>check</goal>
             </goals>
