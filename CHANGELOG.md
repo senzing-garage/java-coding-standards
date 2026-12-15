@@ -10,6 +10,22 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- The `spotbugs` profile binds `check` to `verify` instead of `validate`,
+  so it analyses compiled classes rather than none, and gates at
+  `failThreshold High` from plugin scope. **Expect previously invisible
+  findings on adoption.** Fix them; suppress only what
+  `docs/faqs/conventions/spotbugs-suppression-policy.md` allows.
+
+### Added
+
+- `adoption/claude-md-templates/spotbugs-exclude-template.xml` — the shape
+  of a `spotbugs-exclude.xml`, for projects that need one. Nothing is
+  mandatory; a project with no exclusions carries no file and no
+  `<excludeFilterFile>` line.
+- `docs/faqs/conventions/spotbugs-suppression-policy.md`.
+
 ## [0.8.0] - 2026-12-07
 
 Defects and spec gaps found while adopting 0.7.1 in

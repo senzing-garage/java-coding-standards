@@ -28,6 +28,7 @@ docs/
         building/source-preservation-history.md
         conventions/adding-new-faqs.md
         conventions/cspell-word-list-policy.md
+        conventions/spotbugs-suppression-policy.md
         testing/system-stubs-and-output-capture.md
 
 tooling/

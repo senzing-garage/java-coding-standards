@@ -1,8 +1,22 @@
 <!--
   Drop-in spotbugs profile, including the findsecbugs security plugin.
 
-  Run with `mvn -Pspotbugs validate` to flag bugs and security issues
+  Run with `mvn -Pspotbugs verify` to flag bugs and security issues
   before opening a PR.
+
+  No exclusions by default. When a module needs one, copy
+  .java-coding-standards/adoption/claude-md-templates/spotbugs-exclude-template.xml
+  to spotbugs-exclude.xml beside that module's own pom, and add this line
+  to that module's own copy of this profile, next to failThreshold, in
+  the SAME change: an excludeFilterFile naming a file that does not exist
+  fails the build. In a multi-module project it must not go in a parent
+  the other modules inherit, or it demands a file beside every one of
+  them; see the policy doc, which records that case as untested.
+
+    <excludeFilterFile>${project.basedir}/spotbugs-exclude.xml</excludeFilterFile>
+
+  What belongs in that file, and what does not:
+  .java-coding-standards/docs/faqs/conventions/spotbugs-suppression-policy.md
 -->
 <profile>
   <id>spotbugs</id>
@@ -13,6 +27,7 @@
         <artifactId>spotbugs-maven-plugin</artifactId>
         <version>4.9.8.3</version>
         <configuration>
+          <failThreshold>High</failThreshold>
           <plugins>
             <plugin>
               <groupId>com.h3xstream.findsecbugs</groupId>
@@ -23,8 +38,8 @@
         </configuration>
         <executions>
           <execution>
-            <id>validate</id>
-            <phase>validate</phase>
+            <id>verify</id>
+            <phase>verify</phase>
             <goals>
               <goal>check</goal>
             </goals>
