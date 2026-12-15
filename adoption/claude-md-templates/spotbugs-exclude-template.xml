@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpotBugs exclusions. Drop in as spotbugs-exclude.xml beside the pom of
+  the module that needs it, since excludeFilterFile is anchored to that
+  module's ${project.basedir}.
+
+  Add it and the profile's excludeFilterFile line in the same change: a
+  line naming a file that does not exist fails the build.
+
+  Two kinds of entry belong here, and nothing else:
+
+  NOT OURS TO FIX. Generated sources, vendored code. Match the package,
+  not the individual finding and not the source path.
+
+  WRONG ABOUT THE RISK. The finding is correct about the code. Match the
+  one class, method and bug pattern, and record why the risk does not
+  apply so a later reader can re-evaluate it rather than inherit it.
+
+  A finding that describes a real defect in code we own is fixed, not
+  listed here. See
+  .java-coding-standards/docs/faqs/conventions/spotbugs-suppression-policy.md.
+-->
+<FindBugsFilter
+    xmlns="https://github.com/spotbugs/filter/3.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="https://github.com/spotbugs/filter/3.0.0 https://raw.githubusercontent.com/spotbugs/spotbugs/3.1.0/spotbugs/etc/findbugsfilter.xsd">
+
+  <!--
+    NOT OURS TO FIX. Match the whole package; a per-finding list goes
+    stale the moment the generator runs again.
+
+    <Match>
+      <Package name="~com\.example\.generated(\..*)?"/>
+    </Match>
+  -->
+
+  <!--
+    WRONG ABOUT THE RISK. Copy the Match below and put your reason in a
+    comment directly above it: a filter file has nowhere else to record
+    one, and an entry without a reason is indistinguishable from a defect
+    nobody fixed.
+
+    Write that reason with no double hyphen in it. A double hyphen inside
+    an XML comment is a parse error, and a build failure is how you would
+    find out.
+
+    <Match>
+      <Class name="com.example.util.Thing"/>
+      <Method name="doThing"/>
+      <Bug pattern="NP_NULL_ON_SOME_PATH"/>
+    </Match>
+  -->
+
+</FindBugsFilter>
